@@ -1,6 +1,6 @@
 import CANNON from '@cocos/cannon';
 import { PHYSICS, Point3, shotVelocity } from '../games/knockdown/assets/scripts/core/config';
-import { LevelSpec } from '../games/knockdown/assets/scripts/core/levels';
+import { LevelSpec, objectiveBlocks } from '../games/knockdown/assets/scripts/core/levels';
 
 /** Same Cannon version, solver defaults, material and timestep as Creator 3.8.8. */
 export function createPhysicsFixture(level: LevelSpec) {
@@ -22,11 +22,15 @@ export function createPhysicsFixture(level: LevelSpec) {
     new CANNON.Box(new CANNON.Vec3(PHYSICS.platformWidth / 2, 0.25, PHYSICS.platformDepth / 2)),
   );
   platform.position.set(0, -0.25, 0);
+  platform.collisionFilterGroup = 2;
+  platform.collisionFilterMask = 7;
   world.addBody(platform);
   const blocks = level.blocks.map((spec) => {
     const body = new CANNON.Body({ mass: spec.mass, material });
     body.addShape(new CANNON.Box(new CANNON.Vec3(...spec.size.map((v) => v / 2))));
     body.position.set(...spec.position);
+    body.collisionFilterGroup = 1;
+    body.collisionFilterMask = 7;
     body.linearDamping = PHYSICS.linearDamping;
     body.angularDamping = PHYSICS.angularDamping;
     body.allowSleep = true;
@@ -37,11 +41,13 @@ export function createPhysicsFixture(level: LevelSpec) {
   function advance(seconds: number) {
     for (let i = 0; i < Math.ceil(seconds / PHYSICS.step); i++) world.step(PHYSICS.step);
   }
-  function shoot(target: Point3) {
+  function shoot(target: Point3, origin: Point3 = PHYSICS.launch) {
     const ball = new CANNON.Body({ mass: PHYSICS.ballMass, material });
     ball.addShape(new CANNON.Sphere(PHYSICS.ballRadius));
-    ball.position.set(...PHYSICS.launch);
-    ball.velocity.set(...shotVelocity(target));
+    ball.position.set(...origin);
+    ball.collisionFilterGroup = 4;
+    ball.collisionFilterMask = 3;
+    ball.velocity.set(...shotVelocity(target, origin));
     ball.linearDamping = 0;
     world.addBody(ball);
   }
@@ -50,6 +56,13 @@ export function createPhysicsFixture(level: LevelSpec) {
     blocks,
     advance,
     shoot,
-    remaining: () => blocks.filter(({ body }) => body.position.y >= PHYSICS.clearHeight),
+    remaining: () =>
+      blocks.filter(
+        ({ body, spec }) =>
+          objectiveBlocks(level).some((b) => b.id === spec.id) &&
+          body.position.y >= PHYSICS.clearHeight,
+      ),
+    protectedLost: () =>
+      blocks.some(({ body, spec }) => spec.protected && body.position.y < PHYSICS.clearHeight),
   };
 }

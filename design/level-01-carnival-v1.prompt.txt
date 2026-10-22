@@ -1,0 +1,28 @@
+Use case: stylized-concept / ui-mockup
+Asset type: one exceptionally polished full-screen landscape visual target for a real Cocos 3D casual physics cannon game, first level. Make a single finished game screen, 16:9 landscape, ideally 3840x2160. This is a playable-camera art-direction mockup, NOT a poster, collage, moodboard, marketing banner, or a screenshot inside a device frame.
+
+Art direction: an intimate handmade amusement-park booth at golden hour, premium hand-painted wooden toy aesthetic for adult casual players. Elegant craftsmanship, charming but not preschool. Cohesive bespoke art across environment, cannon, blocks and HUD. Sculpted beveled forms, precise readable silhouettes, subtle brush-painted textures with controlled wood grain and tiny edge wear; rich luminous colors, restrained highlights, soft grounded contact shadows. Style of an accomplished original stylized 3D game art team. NOT generic glossy mobile assets, default engine primitives, photorealism, plastic, flat vector, or a watercolor filter.
+
+Composition: first-person fixed frontal camera with a very slight elevated perspective, symmetrical clear shooting lane. The target is the main focal point at horizontal center, occupies about 28–34% of the image width and 43% of its height. Target platform at around 66% image height. All blocks fully visible against a quiet darker teal backdrop, with open space to both sides for falling pieces. The entire gameplay silhouette reads immediately even when viewed on a phone. A beautifully crafted short toy cannon is prominent in the lower center-left foreground, visible from behind aiming toward the target, its upper silhouette below the platform; it must not cover the central weak support or crowd the HUD. Keep a comfortable distance between cannon and target, clearly 3D.
+
+First-level geometry must be physically plausible and EXACTLY eight separate target bodies, visibly stacked with distinct boundaries:
+1 narrow mint-painted upright wooden support at bottom center, standing on a narrow raised wooden carnival plinth;
+1 long honey-gold wooden horizontal beam balanced on that support;
+3 cream-painted square wooden blocks side by side on the beam;
+2 coral-painted square wooden blocks above, bridging the three lower blocks;
+1 mint-painted square wooden block on top.
+Total eight: 1 support + 1 beam + 3 + 2 + 1. No extra cylinders, hidden supports, floating blocks, extra towers, roofs, separate figurines or decorative pieces on the target. The wooden blocks have gently rounded edges and beautiful subtle inset painted faces; small sun, star or stripe motifs painted directly on faces, not additional geometry. The bottom mint support is the obvious shootable weak point. The supporting plinth is warm timber with a small brass star medallion and painted teal base, readable slender free edges.
+
+Cannon: compact rounded warm ivory and muted coral painted metal/wood toy barrel with burnished brass rim, a tiny star embossed on its side, deep desaturated teal carriage, small wooden wheels and believable joins. This is a lighthearted carnival launcher, no military styling. Same hand-painted material language and quality as the targets. No hands or character.
+
+Environment: left and right edges framed by cream-and-terracotta striped booth fabric with tasteful scalloped hems, fine stitches and warm string bulbs. At the middle distance, dark teal painted wooden booth backing or foliage provides strong contrast behind the targets. Beyond the edges, soft-focus small fairground stalls and a distant delicate Ferris wheel silhouetted into peach/apricot evening sky. Foreground wooden decking, restrained painted ornaments, one or two warm practical lamps. A clear layered depth hierarchy; foreground detailed, targets crisp, background simplified and atmospheric. No dense clutter, no people or mascots. Warm amber sunlight from upper left, cool teal shadows; readable color separation, no brown/yellow wash, no washed-out gray materials, no extreme bloom.
+
+HUD: integrated elegant cream paper tickets, ink typography, brass eyelets and teal/orange enamel details, crisp restrained design with real legibility. HUD does not obscure the cannon or targets.
+Top left within a safe inset: a small cream ticket with Chinese text EXACTLY "01  支点", a smaller understated label below EXACTLY "找到支点，一击倾倒".
+Upper right: a compact beautifully designed cream-and-teal mechanical score plaque located BELOW the topmost screen margin, displaying EXACTLY "剩余炮弹", large "4 / 4", and a discreet small line "击落 0 / 8". Leave the far upper-right 13% width and upper 8% height visually empty for the WeChat native capsule; do not draw a fake capsule.
+Bottom center: subtle slim cream instruction ribbon reading EXACTLY "拖动瞄准 · 松手发射", with plenty of breathing room.
+Bottom left: two small attractive circular enamel icon buttons, pause symbol and sound symbol.
+Bottom right: one restrained rounded ticket button with a circular arrow and the Chinese word EXACTLY "重来".
+No game name, no English slogans, no placeholder copy, no watermark, no oversize coins, gems, shop buttons, ads, progress dashboard or selection grid. No aiming laser or crosshair obscuring the target in this idle first-level view.
+
+Finish: meticulous art direction, professionally lit game-ready appearance, tactile handmade objects, restrained storybook warmth, playful tension in the stacked structure. A genuinely cohesive premium game screenshot that could guide real-time 3D production. Output only the single complete landscape screen.

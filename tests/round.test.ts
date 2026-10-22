@@ -4,38 +4,39 @@ import { Round } from '../games/knockdown/assets/scripts/core/Round';
 import { PHYSICS, shotVelocity } from '../games/knockdown/assets/scripts/core/config';
 import { LEVELS, validateLevels } from '../games/knockdown/assets/scripts/core/levels';
 
-test('all five levels have valid geometry and identifiers', () => {
-  assert.equal(LEVELS.length, 5);
+test('all ninety-nine levels have valid geometry and identifiers', () => {
+  assert.equal(LEVELS.length, 99);
   validateLevels(LEVELS);
 });
-test('last shot waits for falling targets, then wins', () => {
-  const round = new Round(2, 1);
+test('shots are unlimited and rapid taps do not need an intervening tick', () => {
+  const round = new Round(2);
+  for (let i = 0; i < 1000; i++) assert.equal(round.fire(), true);
+  assert.equal(round.shots, 1000);
+  round.tick();
+  assert.equal(round.phase, 'playing');
+  assert.equal(round.canShoot, true);
+});
+test('only clearing every target completes the round', () => {
+  const round = new Round(2);
   assert.equal(round.fire(), true);
-  round.tick(4, true);
-  assert.equal(round.phase, 'settling');
   round.clear('a');
+  round.tick();
+  assert.equal(round.phase, 'playing');
   round.clear('b');
-  round.tick(0.01, true);
+  round.tick();
   assert.equal(round.phase, 'won');
 });
-test('no ammunition and a settled structure is a loss', () => {
-  const round = new Round(2, 1);
-  round.fire();
-  round.tick(0.5, false);
-  assert.equal(round.phase, 'settling');
-  round.tick(1, false);
-  assert.equal(round.phase, 'lost');
-});
-test('cooldown, duplicates, and terminal states cannot corrupt score', () => {
-  const round = new Round(1, 2);
+test('duplicates and post-win input cannot corrupt the result', () => {
+  const round = new Round(1);
   assert.equal(round.fire(), true);
-  assert.equal(round.fire(), false);
+  assert.equal(round.fire(), true);
   assert.equal(round.clear('a'), true);
   assert.equal(round.clear('a'), false);
-  round.tick(1, false);
+  round.tick();
   assert.equal(round.phase, 'won');
   assert.equal(round.fire(), false);
-  assert.equal(round.remaining, 1);
+  assert.equal(round.clear('b'), false);
+  assert.equal(round.shots, 2);
 });
 test('ballistic launch reaches the selected point under gravity', () => {
   const target = [2, 3, -0.3] as const;

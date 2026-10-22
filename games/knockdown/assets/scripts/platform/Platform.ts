@@ -1,4 +1,6 @@
-import { game, Game, sys } from 'cc';
+import { game, Game, screen, Size, sys } from 'cc';
+import { Progress, readProgress, completeStage } from '../core/Campaign';
+import { LevelSpec } from '../core/levels';
 
 interface WechatApi {
   getMenuButtonBoundingClientRect?: () => { bottom: number };
@@ -9,11 +11,6 @@ interface WechatApi {
     screenHeight: number;
   };
 }
-export interface Progress {
-  version: 1;
-  best: Record<string, number>;
-  sound: boolean;
-}
 const KEY = 'knockdown.progress.v1';
 
 /** All platform-specific calls live here. Core gameplay never touches wx or the DOM. */
@@ -23,25 +20,10 @@ export class Platform {
   private lastHaptic = 0;
   private load(): Progress {
     try {
-      const p: unknown = JSON.parse(sys.localStorage.getItem(KEY) || 'null');
-      if (
-        p &&
-        typeof p === 'object' &&
-        'version' in p &&
-        p.version === 1 &&
-        'best' in p &&
-        typeof p.best === 'object' &&
-        p.best
-      ) {
-        const best: Record<string, number> = {};
-        for (const [k, v] of Object.entries(p.best))
-          if (typeof v === 'number' && Number.isInteger(v) && v > 0) best[k] = v;
-        return { version: 1, best, sound: !('sound' in p) || p.sound !== false };
-      }
+      return readProgress(JSON.parse(sys.localStorage.getItem(KEY) || 'null'));
     } catch {
-      /* Storage may be unavailable in private mode; gameplay remains available. */
+      return readProgress(null);
     }
-    return { version: 1, best: {}, sound: true };
   }
   save(): void {
     try {
@@ -50,8 +32,8 @@ export class Platform {
       /* best-effort */
     }
   }
-  complete(level: string, shots: number): void {
-    this.progress.best[level] = Math.min(this.progress.best[level] ?? Infinity, shots);
+  complete(level: LevelSpec, shots: number, stars: number): void {
+    completeStage(this.progress, level, shots, stars);
     this.save();
   }
   haptic(): void {
@@ -86,6 +68,34 @@ export class Platform {
       /* Older hosts may not expose menu geometry. */
     }
     return 0;
+  }
+  safeBottomInset(): number {
+    try {
+      const info = this.wx?.getSystemInfoSync?.();
+      if (info?.safeArea && info.screenHeight > 0)
+        return Math.max(0, info.screenHeight - info.safeArea.bottom) / info.screenHeight;
+    } catch {
+      /* Default padding remains available. */
+    }
+    return 0;
+  }
+  /** A CSS-sized subframe needs an explicit resize bridge in Creator 3.8. */
+  bindViewport(): () => void {
+    if (!sys.isBrowser || typeof document === 'undefined') return () => {};
+    const frame = document.getElementById('PortraitFrame');
+    if (!frame) return () => {};
+    const sync = () => {
+      const rect = frame.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0)
+        screen.windowSize = new Size(
+          rect.width * screen.devicePixelRatio,
+          rect.height * screen.devicePixelRatio,
+        );
+    };
+    const observer = new ResizeObserver(sync);
+    observer.observe(frame);
+    sync();
+    return () => observer.disconnect();
   }
   onVisibility(hide: () => void, show: () => void): () => void {
     game.on(Game.EVENT_HIDE, hide);

@@ -15,16 +15,11 @@ export const PHYSICS = {
   platformDepth: 0.95,
   platformWidth: 8.6,
   clearHeight: -1.1,
-  settleSpeed: 0.14,
-  settleAngularSpeed: 0.22,
-  settleSeconds: 0.85,
-  minimumFlightWait: 1.1,
-  shotCooldown: 0.7,
 } as const;
 
 export type Point3 = readonly [number, number, number];
-export function shotVelocity(target: Point3): Point3 {
-  const [sx, sy, sz] = PHYSICS.launch;
+export function shotVelocity(target: Point3, origin: Point3 = PHYSICS.launch): Point3 {
+  const [sx, sy, sz] = origin;
   const t = Math.hypot(target[0] - sx, target[2] - sz) / PHYSICS.flightSpeed;
   return [
     (target[0] - sx) / t,

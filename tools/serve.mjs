@@ -9,6 +9,8 @@ const mime = {
   '.json': 'application/json',
   '.css': 'text/css',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
   '.wav': 'audio/wav',
   '.wasm': 'application/wasm',
   '.svg': 'image/svg+xml',

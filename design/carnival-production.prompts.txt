@@ -1,0 +1,17 @@
+Built-in image_gen — portrait environment and 3D material atlas.
+Production UI plaque generated separately with transparency; runtime text is drawn by Cocos.
+Reference: approved level-01-carnival-v1.png. Generated 2026-10-21.
+
+Use case: style-transfer. Asset type: production background plate for a PORTRAIT mobile physics game. Input is the approved warm vintage toy carnival style reference.
+Recompose into a tall PORTRAIT 9:16 image, 1152x2048 if possible. Rich highly detailed cinematic handmade painted-wood fairground booth at sunset. Preserve red and cream striped draped canopy across top, thin side curtains, warm brass lanterns, amber festoon lights, sunset ferris wheel glimpse left and tent glimpse right. Main backdrop is beautifully aged DARK TEAL wooden planks with faded gold ornamental arch, centred x50%, spanning x15%-85% and y16%-67%. Keep the central area quiet and dark for bright 3D targets. Perspective plank wooden booth floor extends from y65% down to bottom. The entire middle and lower centre are EMPTY. Side crates/cannonballs at extreme bottom left and barrel at far right are very subtle and do not enter central playing area. Warm upper-left light, amber highlights, tactile grain, shallow distant background focus, premium polished playful family-game art.
+CRITICAL: portrait composition, not a landscape picture squeezed or cropped. No target blocks, NO raised podium, NO cannon, NO cart, no UI, no signs, no text, no numbers, no people. Clear space at top y5%-16% for game UI. Clear lower central floor to overlay real 3D cannon. Output a single clean game environment plate, NOT a screenshot mockup.
+
+Use case: stylized-concept. Asset type: production texture ATLAS for 3D materials in the approved vintage wooden-toy carnival.
+Generate a landscape 3:2 atlas made of EXACTLY THREE equal columns and TWO equal rows, six full-bleed square surface textures with perfectly straight shared boundaries and NO gaps, NO borders, NO labels, NO perspective, NO objects.
+TOP LEFT: aged warm ivory cream painted wood, fine vertical grain, subtle scuffed paint revealing pale honey wood, mostly cream.
+TOP MIDDLE: antique coral red painted wood with fine vertical grain and small scuffs, saturated warm muted vermilion.
+TOP RIGHT: worn mint-teal painted wood, medium desaturated green teal, vertical wood grain, subtle paint scratches.
+BOTTOM LEFT: golden ochre painted wood, subtle grain and scratches.
+BOTTOM MIDDLE: warm medium brown honey walnut timber, natural straight fine vertical grain, gently aged.
+BOTTOM RIGHT: aged warm yellow brass metal, soft fine brushed scratches, moderate warm golden tone, no reflected objects.
+Textures are for material albedo/base color; uniform soft neutral illumination, no directional highlights, no cast shadows, no bevels, no frames, no broad dark marks. Grain readable but not harsh. Tiny artisanal scratches, not filthy or rotten. High resolution crisp texture. No logos, stars, icons, text or watermarks. Each square goes exactly to its cell boundary. Match reference's tactile painted wood, old-fashioned yet luxurious toy material.

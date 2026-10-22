@@ -1,4 +1,65 @@
 {
   "__version__": "1.3.9",
-  "startScene": "93d7462a-d5e5-4b94-8172-13a7767342a4"
+  "startScene": "93d7462a-d5e5-4b94-8172-13a7767342a4",
+  "textureCompressConfig": {
+    "userPreset": {
+      "carnival-opaque": {
+        "name": "Carnival — high quality opaque",
+        "options": {
+          "web": {
+            "jpg": {
+              "quality": 94
+            }
+          },
+          "miniGame": {
+            "jpg": {
+              "quality": 94
+            }
+          }
+        }
+      },
+      "carnival-ui": {
+        "name": "Carnival — transparent signage",
+        "options": {
+          "web": {
+            "png": {
+              "quality": 95
+            }
+          },
+          "miniGame": {
+            "png": {
+              "quality": 95
+            }
+          }
+        }
+      }
+    }
+  },
+  "bundleConfig": {
+    "custom": {
+      "carnival-resources": {
+        "displayName": "Carnival resources",
+        "configs": {
+          "miniGame": {
+            "preferredOptions": {
+              "isRemote": false,
+              "compressionType": "subpackage"
+            }
+          },
+          "web": {
+            "preferredOptions": {
+              "isRemote": false,
+              "compressionType": "merge_dep"
+            }
+          },
+          "native": {
+            "preferredOptions": {
+              "isRemote": false,
+              "compressionType": "merge_dep"
+            }
+          }
+        }
+      }
+    }
+  }
 }

@@ -42,7 +42,7 @@
             "_value": false
           },
           "mask": {
-            "_value": false
+            "_value": true
           },
           "graphics": {
             "_value": true
@@ -203,6 +203,7 @@
           "gfx-webgl2",
           "graphics",
           "legacy-pipeline",
+          "mask",
           "physics-cannon",
           "primitive",
           "profiler",

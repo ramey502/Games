@@ -14,7 +14,7 @@
   "packages": {
     "wechatgame": {
       "appid": "wx6eb6655946c6e8c4",
-      "orientation": "landscape",
+      "orientation": "portrait",
       "separateEngine": false
     }
   },

@@ -14,7 +14,7 @@
   ],
   "packages": {
     "web-mobile": {
-      "orientation": "landscape"
+      "orientation": "portrait"
     }
   }
 }
