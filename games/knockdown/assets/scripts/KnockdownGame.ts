@@ -1,3 +1,4 @@
+import { addBlockColliders } from './view/BlockColliders';
 import {
   _decorator,
   AudioClip,
@@ -84,7 +85,7 @@ export class KnockdownGame extends Component {
   private shake = 0;
   private paused = false;
   // Leave breathing room around the whole counter; the camera-mounted cannon keeps its size.
-  private cameraHome = new Vec3(0, 4.6, 21.8);
+  private cameraHome = new Vec3(0, 6.2, 24.5);
   private audio!: AudioSource;
   private clips: Record<string, AudioClip> = {};
   private lastImpact = 0;
@@ -265,9 +266,8 @@ export class KnockdownGame extends Component {
       body.angularDamping = PHYSICS.angularDamping;
       body.allowSleep = true;
       body.sleepThreshold = 0.1;
-      const collider = node.addComponent(BoxCollider);
-      collider.size = new Vec3(...spec.size);
-      collider.on('onCollisionEnter', this.onImpact, this);
+      for (const collider of addBlockColliders(node, spec))
+        collider.on('onCollisionEnter', this.onImpact, this);
       body.setMask(7);
       return { id: spec.id, node, body, cleared: false };
     });

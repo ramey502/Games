@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#f4efe5" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>再装一件 · 今日搬运营业中</title>
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main id="app">
+      <header class="masthead">
+        <div>
+          <p class="eyebrow"><i></i> 今日搬运 · 营业中</p>
+          <h1>再装一件<span>！</span></h1>
+        </div>
+        <button id="sound" class="icon-button" aria-label="关闭声音" aria-pressed="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M11 5 6 9H3v6h3l5 4V5Z" />
+            <path class="sound-waves" d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" />
+          </svg>
+        </button>
+      </header>
+      <section class="dashboard" aria-label="本车状态">
+        <div class="earnings">
+          <span>本车运费</span><strong><small>¥</small><b id="score">0</b></strong>
+        </div>
+        <div class="load">
+          <span>已装车</span><strong><b id="loaded">0</b><small> / 12</small></strong>
+        </div>
+        <div class="mistakes">
+          <span>失误 <b id="lost-count">0</b>/3</span>
+          <div id="lives" aria-label="还可失误3次"><i></i><i></i><i></i></div>
+        </div>
+      </section>
+      <section id="stage" aria-label="装货区，将选好的箱子拖到推车上方，松手放下">
+        <canvas id="world" aria-hidden="true"></canvas>
+        <div id="order-panel">
+          <div class="order-topline">
+            <select id="order-select" aria-label="切换装车订单，会重新开工"></select
+            ><button id="retry-current">↻ 重摆</button>
+          </div>
+          <div class="order-meta">
+            <span id="order-subtitle"></span><span id="record">本单最高 ¥0</span>
+          </div>
+          <div class="order-checks">
+            <div id="order-progress"></div>
+            <strong id="order-bonus"></strong>
+          </div>
+        </div>
+        <div id="toast" role="status" aria-live="polite"></div>
+        <div id="tutorial">
+          <span class="gesture">↔</span><strong>填亮三个标记，整单多赚一笔</strong
+          ><small>拖动放箱 · 点旋转换个摆法 · 红色表示放不下</small>
+        </div>
+        <div class="stage-footer">
+          <span id="balance">空车到位，开工吧</span
+          ><span class="balance-track"><i id="balance-fill"></i></span>
+        </div>
+      </section>
+      <section id="workbench">
+        <div class="choice-heading">
+          <strong id="choice-title">这次，装哪件？</strong><span id="turn">01 / 12</span>
+        </div>
+        <div id="choices" aria-label="选择一个箱子"></div>
+        <div class="next-line">
+          <span>下件到货</span><strong id="next-pair"></strong
+          ><span id="risk-hint">未选的留到下一单</span>
+        </div>
+        <div class="actions">
+          <button id="rotate" disabled><span>↻</span> 旋转 90°</button
+          ><button id="checkout" disabled>
+            <span>收工</span><strong>¥0 <i>↗</i></strong>
+          </button>
+        </div>
+      </section>
+      <div
+        id="result"
+        class="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="result-title"
+        hidden
+      >
+        <section class="receipt" aria-labelledby="result-title">
+          <p class="eyebrow">巷口搬运站 · 今日小票</p>
+          <div id="result-stamp">稳稳到手</div>
+          <h2 id="result-title">今天就到这儿</h2>
+          <p id="result-subtitle">知道什么时候收工，也是本事。</p>
+          <div class="receipt-total">
+            <span>本车实收</span><strong>¥<b id="result-score">0</b></strong>
+          </div>
+          <div class="receipt-line"><span>送达箱子</span><strong id="result-cargo"></strong></div>
+          <div class="receipt-line"><span>箱子运费</span><strong id="result-base"></strong></div>
+          <div class="receipt-line"><span>整单奖励</span><strong id="result-bonus"></strong></div>
+          <div class="receipt-line"><span>掉落 / 退件</span><strong id="result-loss"></strong></div>
+          <div class="receipt-line"><span>最高运费</span><strong id="result-record"></strong></div>
+          <div class="receipt-message" id="result-message">下一车，还能再装一件。</div>
+          <button id="restart">同单换个摆法 <span>↻</span></button>
+          <button id="next-order">试试下一单 <span>↗</span></button>
+        </section>
+      </div>
+      <div id="rotate-phone">
+        <span>↻</span><strong>竖起手机，开始装车</strong>
+        <p>一只手，也能稳稳当当。</p>
+      </div>
+      <div id="load-error" hidden>装货站还没准备好，请刷新页面重试。</div>
+    </main>
+    <script src="./node_modules/matter-js/build/matter.min.js"></script>
+    <script type="module" src="./src/game.mjs"></script>
+  </body>
+</html>

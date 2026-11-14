@@ -1,4 +1,6 @@
 import { Point3 } from './config';
+import { BlockShape } from './BlockGeometry';
+import { SHAPE_SOLUTIONS } from './ShapeSolutions';
 
 export type BlockKind = 'wood' | 'mint' | 'coral' | 'gold';
 export interface BlockSpec {
@@ -7,6 +9,7 @@ export interface BlockSpec {
   size: Point3;
   kind: BlockKind;
   mass: number;
+  shape?: BlockShape;
   protected?: boolean;
 }
 export interface LevelSpec {
@@ -14,6 +17,7 @@ export interface LevelSpec {
   title: string;
   subtitle: string;
   hint: string;
+  approachPrompt?: string;
   blocks: readonly BlockSpec[];
   chapter: number;
   difficulty: '轻松' | '进阶' | '挑战' | '高手' | '大师';
@@ -260,20 +264,26 @@ const INTRO_LEVELS: readonly LevelSpec[] = [
     parShots: [18, 24, 30][i],
     parTime: 60,
   })),
-  make(
-    'red-ticket',
-    '红色入场券',
-    [...tower('a', -1.5, 3), ...tower('b', 1.5, 3)],
-    [
-      [-1.5, 0.4, 0],
-      [1.5, 0.4, 0],
-    ],
-    'coral',
-    0,
-    10,
-    35,
-    '红积木落台就算收集，其他颜色不用清空',
-  ),
+  {
+    ...make(
+      'red-ticket',
+      '红色入场券',
+      [
+        { ...b('left-support', -1.26, 0.5, 0.72, 1, 'mint', 0, 0.86), mass: 2 },
+        { ...b('right-support', 1.26, 0.5, 0.72, 1, 'mint', 0, 0.86), mass: 2 },
+        b('beam', 0, 1.2, 3.8, 0.4, 'gold'),
+        { ...b('red-left', -1.15, 1.875, 1.22, 0.95, 'coral', 0, 0.62), mass: 0.7 },
+        { ...b('red-right', 1.15, 1.875, 1.22, 0.95, 'coral', 0, 0.62), mass: 0.7 },
+      ],
+      [[0, 1.2, 0.06]],
+      'coral',
+      0,
+      2,
+      35,
+      '借桥架一炮带走两块红积木，或逐个点落并保留桥架',
+    ),
+    approachPrompt: '能借桥架一炮收齐？能留着桥架收齐？',
+  },
   make(
     'mint-stamps',
     '薄荷印章',
@@ -770,7 +780,7 @@ function campaignStage(chapter: number, slot: number): LevelSpec {
     ammo: Math.max(24, blocks.length * 2 + 12 + (light ? 8 : 0)),
   };
 }
-export const LEVELS: readonly LevelSpec[] = [
+const BASE_LEVELS: readonly LevelSpec[] = [
   ...INTRO_LEVELS.map<LevelSpec>((level, i) => ({
     ...level,
     chapter: Math.floor(i / 9),
@@ -782,6 +792,90 @@ export const LEVELS: readonly LevelSpec[] = [
   })),
   ...Array.from({ length: 81 }, (_, i) => campaignStage(2 + Math.floor(i / 9), i % 9)),
 ];
+
+/** Introduce silhouettes in the opening levels, then reprise them on unloaded tower tops. */
+function withToyShapes(level: LevelSpec, index: number): LevelSpec {
+  const blocks = level.blocks.map((block, i): BlockSpec => {
+    if (block.protected) return { ...block, shape: 'box' };
+    const top = block.position[1] + block.size[1] / 2;
+    const supportsAnother = level.blocks.some(
+      (other) =>
+        other !== block &&
+        Math.abs(other.position[1] - other.size[1] / 2 - top) < 0.05 &&
+        Math.abs(other.position[0] - block.position[0]) <
+          (other.size[0] + block.size[0]) / 2 - 0.04 &&
+        Math.abs(other.position[2] - block.position[2]) <
+          (other.size[2] + block.size[2]) / 2 - 0.04,
+    );
+    let shape: BlockShape = 'box';
+    if (index < 3 && /stem|leg|pier/.test(block.id)) shape = 'cylinder';
+    if (!supportsAnother && level.mission !== 'protect' && block.kind !== 'gold') {
+      if ((index < 3 || index % 3 === 0) && block.size[0] < 1.2)
+        shape = i % 2 ? 'roof' : 'cylinder';
+    }
+    return { ...block, shape };
+  });
+  const shaped = (block: BlockSpec, shape: BlockShape): BlockSpec => ({ ...block, shape });
+  if (index === 6)
+    return {
+      ...level,
+      blocks: [
+        shaped(b('arch-left', -1.8, 0.7, 1.65, 1.4, 'mint', 0, 0.8), 'arch'),
+        shaped(b('arch-right', 1.8, 0.9, 1.65, 1.8, 'coral', 0, 0.8), 'arch'),
+        shaped(b('center-pillar', 0, 0.65, 0.75, 1.3, 'gold', 0, 0.75), 'cylinder'),
+        b('center-cube', 0, 1.66, 0.72, 0.72, 'wood', 0, 0.72),
+      ],
+      solution: [
+        [-2.4, 0.35, 0],
+        [2.4, 0.4, 0],
+        [0, 0.4, 0],
+      ],
+      hint: '拱洞可以穿过，试着击打两侧拱脚',
+      mechanic: '弧形拱门与圆柱支点',
+    };
+  if (index === 27)
+    return {
+      ...level,
+      blocks: [
+        shaped(b('bridge-arch', 0, 0.8, 2.5, 1.6, 'mint', 0, 0.85), 'arch'),
+        ...[-2.3, 2.3].flatMap((x, i) => [
+          b(`pier-${i}`, x, 0.5, 0.8, 1, 'wood', 0, 0.8),
+          shaped(b(`roof-${i}`, x, 1.3, 0.9, 0.6, 'coral', 0, 0.8), 'roof'),
+        ]),
+      ],
+      solution: [
+        [-1, 0.35, 0],
+        [-2.3, 0.4, 0],
+        [2.3, 0.4, 0],
+      ],
+      hint: '先拆拱脚，再推倒两边的屋顶',
+      mechanic: '拱门与三角屋顶',
+    };
+  if (index === 45)
+    return {
+      ...level,
+      blocks: [
+        shaped(b('window-arch', 0, 1.2, 2.8, 2.4, 'gold', 0.45, 0.6), 'arch'),
+        shaped(b('hidden-column', 0, 0.55, 0.8, 1.1, 'mint', -0.4, 0.8), 'cylinder'),
+        ...[-2.3, 2.3].map((x, i) => b(`side-cube-${i}`, x, 0.4, 0.8, 0.8, 'wood', 0, 0.8)),
+      ],
+      solution: [
+        [0, 0.5, -0.4],
+        [-1.1, 0.4, 0.45],
+        [-2.3, 0.35, 0],
+        [2.3, 0.35, 0],
+      ],
+      hint: '从拱洞中射向后面的圆柱，再拆除拱门',
+      mechanic: '真实拱洞与前后层次',
+      parShots: 18,
+      parTime: 60,
+    };
+  return { ...level, blocks };
+}
+export const LEVELS: readonly LevelSpec[] = BASE_LEVELS.map(withToyShapes).map((level) => ({
+  ...level,
+  solution: [...level.solution, ...(SHAPE_SOLUTIONS[level.id] || [])],
+}));
 
 export function validateLevels(levels: readonly LevelSpec[]): void {
   const ids = new Set<string>();
@@ -808,7 +902,8 @@ export function validateLevels(levels: readonly LevelSpec[]): void {
         blockIds.has(block.id) ||
         ![...block.position, ...block.size, block.mass].every(Number.isFinite) ||
         block.size.some((v) => v <= 0) ||
-        block.mass <= 0
+        block.mass <= 0 ||
+        (block.shape !== undefined && !['box', 'cylinder', 'arch', 'roof'].includes(block.shape))
       )
         throw new Error(`Invalid block: ${level.id}/${block.id}`);
       blockIds.add(block.id);

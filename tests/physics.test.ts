@@ -3,6 +3,36 @@ import assert from 'node:assert/strict';
 import { LEVELS, objectiveBlocks } from '../games/knockdown/assets/scripts/core/levels';
 import { createPhysicsFixture } from '../tools/physics-world';
 
+test('red-ticket: a single bridge shot or two precise shots collect both reds', () => {
+  const level = LEVELS.find(({ id }) => id === 'red-ticket')!;
+  for (const origin of [
+    [0, 1, 12.4],
+    [0, 2.4, 17.6],
+    [0, 4.4, 20.2],
+  ] as const) {
+    const collapse = createPhysicsFixture(level);
+    collapse.advance(2);
+    collapse.shoot([0, 1.2, 0.36], origin);
+    collapse.advance(5);
+    assert.equal(collapse.remaining().length, 0);
+    assert.ok(collapse.blocks.find(({ spec }) => spec.id === 'beam')!.body.position.y < 0);
+
+    const precise = createPhysicsFixture(level);
+    precise.advance(2);
+    precise.shoot([-1.15, 2.08, 0.31], origin);
+    precise.advance(5);
+    assert.deepEqual(
+      precise.remaining().map(({ spec }) => spec.id),
+      ['red-right'],
+    );
+    precise.shoot([1.15, 2.08, 0.31], origin);
+    precise.advance(5);
+    assert.equal(precise.remaining().length, 0);
+    for (const { spec, body } of precise.blocks.filter(({ spec }) => spec.kind !== 'coral'))
+      assert.ok(Math.abs(body.position.y - spec.position[1]) < 0.12, spec.id);
+  }
+});
+
 for (const level of LEVELS) {
   test(`${level.id}: stands for 8 seconds without a shot`, () => {
     const f = createPhysicsFixture(level);
@@ -60,6 +90,8 @@ for (const level of LEVELS) {
       [0, 2.2, 12.2],
       [0, 1.5, 17.8],
       [0, 2.4, 17.6],
+      [0, 3.5, 20.4],
+      [0, 4.4, 20.2],
     ] as const) {
       const f = createPhysicsFixture(level);
       f.advance(1);

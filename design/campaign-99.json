@@ -9,10 +9,15 @@
     "mechanic": "试着瞄准底部的薄荷色支柱",
     "mission": "击落全部积木",
     "blocks": 8,
+    "shapes": {
+      "cylinder": 1,
+      "box": 6,
+      "roof": 1
+    },
     "ammo": 60,
     "starShots": 18,
     "starSeconds": 60,
-    "referenceShots": 2
+    "referenceShots": 3
   },
   {
     "number": 2,
@@ -24,10 +29,14 @@
     "mechanic": "从一侧下手，让重心离开支撑",
     "mission": "击落全部积木",
     "blocks": 9,
+    "shapes": {
+      "cylinder": 5,
+      "box": 4
+    },
     "ammo": 60,
     "starShots": 24,
     "starSeconds": 60,
-    "referenceShots": 3
+    "referenceShots": 4
   },
   {
     "number": 3,
@@ -39,6 +48,10 @@
     "mechanic": "打掉一端支撑，观察桥面的倾斜",
     "mission": "击落全部积木",
     "blocks": 11,
+    "shapes": {
+      "cylinder": 6,
+      "box": 5
+    },
     "ammo": 72,
     "starShots": 30,
     "starSeconds": 60,
@@ -51,13 +64,16 @@
     "chapter": "迎宾集市",
     "role": "变化",
     "difficulty": 2,
-    "mechanic": "红积木落台就算收集，其他颜色不用清空",
+    "mechanic": "借桥架一炮带走两块红积木，或逐个点落并保留桥架",
     "mission": "收集 2 块红色积木",
-    "blocks": 6,
+    "blocks": 5,
+    "shapes": {
+      "box": 5
+    },
     "ammo": 32,
-    "starShots": 10,
+    "starShots": 2,
     "starSeconds": 35,
-    "referenceShots": 2
+    "referenceShots": 1
   },
   {
     "number": 5,
@@ -69,6 +85,9 @@
     "mechanic": "先找每座小塔的薄荷色支点",
     "mission": "收集 4 块薄荷积木",
     "blocks": 8,
+    "shapes": {
+      "box": 8
+    },
     "ammo": 36,
     "starShots": 12,
     "starSeconds": 40,
@@ -84,6 +103,9 @@
     "mechanic": "击打高处和侧边，让长条发生旋转",
     "mission": "击落全部积木",
     "blocks": 8,
+    "shapes": {
+      "box": 8
+    },
     "ammo": 36,
     "starShots": 12,
     "starSeconds": 35,
@@ -96,13 +118,18 @@
     "chapter": "迎宾集市",
     "role": "组合",
     "difficulty": 2,
-    "mechanic": "高矮摊位，分别找准承重点",
+    "mechanic": "弧形拱门与圆柱支点",
     "mission": "击落全部积木",
-    "blocks": 10,
+    "blocks": 4,
+    "shapes": {
+      "arch": 2,
+      "cylinder": 1,
+      "box": 1
+    },
     "ammo": 42,
     "starShots": 14,
     "starSeconds": 40,
-    "referenceShots": 4
+    "referenceShots": 3
   },
   {
     "number": 8,
@@ -114,6 +141,9 @@
     "mechanic": "蓝色礼物要留在台上，瞄准两侧",
     "mission": "清空目标，保住蓝色礼物",
     "blocks": 7,
+    "shapes": {
+      "box": 7
+    },
     "ammo": 33,
     "starShots": 12,
     "starSeconds": 40,
@@ -129,6 +159,9 @@
     "mechanic": "从门框中间瞄准后方支柱",
     "mission": "击落全部积木",
     "blocks": 13,
+    "shapes": {
+      "box": 13
+    },
     "ammo": 51,
     "starShots": 16,
     "starSeconds": 45,
@@ -144,6 +177,11 @@
     "mechanic": "只收屋顶上的红积木，试试让屋顶滑落",
     "mission": "收集 4 块红色积木",
     "blocks": 10,
+    "shapes": {
+      "box": 6,
+      "roof": 2,
+      "cylinder": 2
+    },
     "ammo": 42,
     "starShots": 10,
     "starSeconds": 30,
@@ -159,6 +197,9 @@
     "mechanic": "双层横梁，一层失衡会带动另一层",
     "mission": "击落全部积木",
     "blocks": 9,
+    "shapes": {
+      "box": 9
+    },
     "ammo": 39,
     "starShots": 12,
     "starSeconds": 40,
@@ -174,6 +215,9 @@
     "mechanic": "左右拆台，守住中央的镇摊礼物",
     "mission": "清空目标，保住蓝色礼物",
     "blocks": 11,
+    "shapes": {
+      "box": 11
+    },
     "ammo": 45,
     "starShots": 16,
     "starSeconds": 45,
@@ -189,10 +233,15 @@
     "mechanic": "从高到低，试着让倒下的积木帮忙",
     "mission": "击落全部积木",
     "blocks": 14,
+    "shapes": {
+      "box": 10,
+      "roof": 2,
+      "cylinder": 2
+    },
     "ammo": 54,
     "starShots": 14,
     "starSeconds": 40,
-    "referenceShots": 5
+    "referenceShots": 6
   },
   {
     "number": 14,
@@ -204,6 +253,9 @@
     "mechanic": "前后两排，先打开视野再收薄荷积木",
     "mission": "收集 6 块薄荷积木",
     "blocks": 11,
+    "shapes": {
+      "box": 11
+    },
     "ammo": 45,
     "starShots": 12,
     "starSeconds": 40,
@@ -219,6 +271,9 @@
     "mechanic": "桥上的红灯笼都要收齐，支柱可以留下",
     "mission": "收集 5 块红色积木",
     "blocks": 12,
+    "shapes": {
+      "box": 12
+    },
     "ammo": 48,
     "starShots": 12,
     "starSeconds": 35,
@@ -234,6 +289,9 @@
     "mechanic": "先拆远离礼物的一侧，留意倒塌方向",
     "mission": "清空目标，保住蓝色礼物",
     "blocks": 12,
+    "shapes": {
+      "box": 12
+    },
     "ammo": 48,
     "starShots": 15,
     "starSeconds": 40,
@@ -249,6 +307,9 @@
     "mechanic": "多层城堡，别被高处的星星分散注意",
     "mission": "击落全部积木",
     "blocks": 10,
+    "shapes": {
+      "box": 10
+    },
     "ammo": 42,
     "starShots": 14,
     "starSeconds": 40,
@@ -264,6 +325,9 @@
     "mechanic": "三座结构，完成最后的开幕礼炮",
     "mission": "击落全部积木",
     "blocks": 15,
+    "shapes": {
+      "box": 15
+    },
     "ammo": 57,
     "starShots": 18,
     "starSeconds": 50,
@@ -279,6 +343,11 @@
     "mechanic": "颜色目标与取舍",
     "mission": "收集 2 块红色积木",
     "blocks": 5,
+    "shapes": {
+      "box": 3,
+      "roof": 1,
+      "cylinder": 1
+    },
     "ammo": 30,
     "starShots": 16,
     "starSeconds": 45,
@@ -294,6 +363,9 @@
     "mechanic": "颜色目标与取舍",
     "mission": "收集 5 块薄荷积木",
     "blocks": 9,
+    "shapes": {
+      "box": 9
+    },
     "ammo": 30,
     "starShots": 14,
     "starSeconds": 45,
@@ -309,6 +381,9 @@
     "mechanic": "颜色目标与取舍",
     "mission": "收集 5 块红色积木",
     "blocks": 12,
+    "shapes": {
+      "box": 12
+    },
     "ammo": 36,
     "starShots": 14,
     "starSeconds": 45,
@@ -324,10 +399,15 @@
     "mechanic": "颜色目标与取舍",
     "mission": "收集 5 块薄荷积木",
     "blocks": 9,
+    "shapes": {
+      "box": 6,
+      "roof": 1,
+      "cylinder": 2
+    },
     "ammo": 30,
     "starShots": 14,
     "starSeconds": 45,
-    "referenceShots": 3
+    "referenceShots": 4
   },
   {
     "number": 23,
@@ -339,6 +419,9 @@
     "mechanic": "颜色目标与取舍",
     "mission": "收集 4 块红色积木",
     "blocks": 9,
+    "shapes": {
+      "box": 9
+    },
     "ammo": 30,
     "starShots": 14,
     "starSeconds": 45,
@@ -354,6 +437,9 @@
     "mechanic": "颜色目标与取舍",
     "mission": "收集 3 块薄荷积木",
     "blocks": 6,
+    "shapes": {
+      "box": 6
+    },
     "ammo": 32,
     "starShots": 16,
     "starSeconds": 45,
@@ -369,6 +455,11 @@
     "mechanic": "颜色目标与取舍",
     "mission": "收集 4 块红色积木",
     "blocks": 9,
+    "shapes": {
+      "box": 6,
+      "roof": 1,
+      "cylinder": 2
+    },
     "ammo": 30,
     "starShots": 14,
     "starSeconds": 45,
@@ -384,6 +475,9 @@
     "mechanic": "颜色目标与取舍",
     "mission": "收集 5 块薄荷积木",
     "blocks": 9,
+    "shapes": {
+      "box": 9
+    },
     "ammo": 30,
     "starShots": 14,
     "starSeconds": 45,
@@ -399,6 +493,9 @@
     "mechanic": "颜色目标与取舍",
     "mission": "收集 7 块红色积木",
     "blocks": 17,
+    "shapes": {
+      "box": 17
+    },
     "ammo": 46,
     "starShots": 18,
     "starSeconds": 48,
@@ -411,13 +508,18 @@
     "chapter": "木桥码头",
     "role": "入门",
     "difficulty": 1,
-    "mechanic": "桥面与双端支撑",
+    "mechanic": "拱门与三角屋顶",
     "mission": "击落全部积木",
     "blocks": 5,
+    "shapes": {
+      "arch": 1,
+      "box": 2,
+      "roof": 2
+    },
     "ammo": 30,
     "starShots": 16,
     "starSeconds": 45,
-    "referenceShots": 2
+    "referenceShots": 3
   },
   {
     "number": 29,
@@ -429,6 +531,9 @@
     "mechanic": "桥面与双端支撑",
     "mission": "击落全部积木",
     "blocks": 10,
+    "shapes": {
+      "box": 10
+    },
     "ammo": 32,
     "starShots": 18,
     "starSeconds": 48,
@@ -444,6 +549,9 @@
     "mechanic": "桥面与双端支撑",
     "mission": "击落全部积木",
     "blocks": 10,
+    "shapes": {
+      "box": 10
+    },
     "ammo": 32,
     "starShots": 18,
     "starSeconds": 48,
@@ -459,6 +567,11 @@
     "mechanic": "桥面与双端支撑",
     "mission": "击落全部积木",
     "blocks": 10,
+    "shapes": {
+      "box": 6,
+      "roof": 2,
+      "cylinder": 2
+    },
     "ammo": 32,
     "starShots": 18,
     "starSeconds": 48,
@@ -474,6 +587,9 @@
     "mechanic": "桥面与双端支撑",
     "mission": "收集 4 块红色积木",
     "blocks": 10,
+    "shapes": {
+      "box": 10
+    },
     "ammo": 32,
     "starShots": 18,
     "starSeconds": 48,
@@ -489,6 +605,9 @@
     "mechanic": "桥面与双端支撑",
     "mission": "击落全部积木",
     "blocks": 5,
+    "shapes": {
+      "box": 5
+    },
     "ammo": 30,
     "starShots": 16,
     "starSeconds": 45,
@@ -504,6 +623,11 @@
     "mechanic": "桥面与双端支撑",
     "mission": "击落全部积木",
     "blocks": 10,
+    "shapes": {
+      "box": 6,
+      "roof": 2,
+      "cylinder": 2
+    },
     "ammo": 32,
     "starShots": 18,
     "starSeconds": 48,
@@ -519,6 +643,9 @@
     "mechanic": "桥面与双端支撑",
     "mission": "收集 4 块红色积木",
     "blocks": 10,
+    "shapes": {
+      "box": 10
+    },
     "ammo": 32,
     "starShots": 18,
     "starSeconds": 48,
@@ -534,6 +661,9 @@
     "mechanic": "桥面与双端支撑",
     "mission": "击落全部积木",
     "blocks": 10,
+    "shapes": {
+      "box": 10
+    },
     "ammo": 32,
     "starShots": 18,
     "starSeconds": 48,
@@ -549,10 +679,15 @@
     "mechanic": "偏载与高低重心",
     "mission": "击落全部积木",
     "blocks": 5,
+    "shapes": {
+      "box": 2,
+      "cylinder": 2,
+      "roof": 1
+    },
     "ammo": 30,
     "starShots": 12,
     "starSeconds": 45,
-    "referenceShots": 1
+    "referenceShots": 4
   },
   {
     "number": 38,
@@ -564,6 +699,9 @@
     "mechanic": "偏载与高低重心",
     "mission": "击落全部积木",
     "blocks": 10,
+    "shapes": {
+      "box": 10
+    },
     "ammo": 32,
     "starShots": 12,
     "starSeconds": 45,
@@ -579,6 +717,9 @@
     "mechanic": "偏载与高低重心",
     "mission": "击落全部积木",
     "blocks": 10,
+    "shapes": {
+      "box": 10
+    },
     "ammo": 32,
     "starShots": 12,
     "starSeconds": 45,
@@ -594,6 +735,11 @@
     "mechanic": "偏载与高低重心",
     "mission": "击落全部积木",
     "blocks": 10,
+    "shapes": {
+      "box": 4,
+      "cylinder": 3,
+      "roof": 3
+    },
     "ammo": 32,
     "starShots": 12,
     "starSeconds": 45,
@@ -609,6 +755,9 @@
     "mechanic": "偏载与高低重心",
     "mission": "击落全部积木",
     "blocks": 10,
+    "shapes": {
+      "box": 10
+    },
     "ammo": 32,
     "starShots": 12,
     "starSeconds": 45,
@@ -624,6 +773,9 @@
     "mechanic": "偏载与高低重心",
     "mission": "击落全部积木",
     "blocks": 5,
+    "shapes": {
+      "box": 5
+    },
     "ammo": 30,
     "starShots": 12,
     "starSeconds": 45,
@@ -639,6 +791,11 @@
     "mechanic": "偏载与高低重心",
     "mission": "击落全部积木",
     "blocks": 10,
+    "shapes": {
+      "box": 4,
+      "cylinder": 3,
+      "roof": 3
+    },
     "ammo": 32,
     "starShots": 12,
     "starSeconds": 45,
@@ -654,6 +811,9 @@
     "mechanic": "偏载与高低重心",
     "mission": "击落全部积木",
     "blocks": 10,
+    "shapes": {
+      "box": 10
+    },
     "ammo": 32,
     "starShots": 12,
     "starSeconds": 45,
@@ -669,6 +829,9 @@
     "mechanic": "偏载与高低重心",
     "mission": "击落全部积木",
     "blocks": 10,
+    "shapes": {
+      "box": 10
+    },
     "ammo": 32,
     "starShots": 12,
     "starSeconds": 45,
@@ -681,13 +844,18 @@
     "chapter": "秘密橱窗",
     "role": "入门",
     "difficulty": 2,
-    "mechanic": "前后层次与射击窗口",
+    "mechanic": "真实拱洞与前后层次",
     "mission": "击落全部积木",
-    "blocks": 7,
+    "blocks": 4,
+    "shapes": {
+      "arch": 1,
+      "cylinder": 1,
+      "box": 2
+    },
     "ammo": 34,
-    "starShots": 20,
-    "starSeconds": 45,
-    "referenceShots": 3
+    "starShots": 18,
+    "starSeconds": 60,
+    "referenceShots": 4
   },
   {
     "number": 47,
@@ -699,6 +867,9 @@
     "mechanic": "前后层次与射击窗口",
     "mission": "收集 4 块红色积木",
     "blocks": 11,
+    "shapes": {
+      "box": 11
+    },
     "ammo": 34,
     "starShots": 18,
     "starSeconds": 48,
@@ -714,6 +885,9 @@
     "mechanic": "前后层次与射击窗口",
     "mission": "收集 4 块薄荷积木",
     "blocks": 10,
+    "shapes": {
+      "box": 10
+    },
     "ammo": 32,
     "starShots": 18,
     "starSeconds": 48,
@@ -729,6 +903,11 @@
     "mechanic": "前后层次与射击窗口",
     "mission": "击落全部积木",
     "blocks": 11,
+    "shapes": {
+      "box": 7,
+      "roof": 2,
+      "cylinder": 2
+    },
     "ammo": 34,
     "starShots": 18,
     "starSeconds": 48,
@@ -744,6 +923,9 @@
     "mechanic": "前后层次与射击窗口",
     "mission": "收集 4 块红色积木",
     "blocks": 10,
+    "shapes": {
+      "box": 10
+    },
     "ammo": 32,
     "starShots": 18,
     "starSeconds": 48,
@@ -759,6 +941,9 @@
     "mechanic": "前后层次与射击窗口",
     "mission": "收集 3 块薄荷积木",
     "blocks": 7,
+    "shapes": {
+      "box": 7
+    },
     "ammo": 34,
     "starShots": 20,
     "starSeconds": 45,
@@ -774,6 +959,11 @@
     "mechanic": "前后层次与射击窗口",
     "mission": "击落全部积木",
     "blocks": 10,
+    "shapes": {
+      "box": 6,
+      "roof": 3,
+      "cylinder": 1
+    },
     "ammo": 32,
     "starShots": 18,
     "starSeconds": 48,
@@ -789,6 +979,9 @@
     "mechanic": "前后层次与射击窗口",
     "mission": "收集 4 块红色积木",
     "blocks": 11,
+    "shapes": {
+      "box": 11
+    },
     "ammo": 34,
     "starShots": 18,
     "starSeconds": 48,
@@ -804,6 +997,9 @@
     "mechanic": "前后层次与射击窗口",
     "mission": "收集 4 块薄荷积木",
     "blocks": 10,
+    "shapes": {
+      "box": 10
+    },
     "ammo": 32,
     "starShots": 18,
     "starSeconds": 48,
@@ -819,6 +1015,9 @@
     "mechanic": "避开礼物，拆除两翼",
     "mission": "清空目标，保住蓝色礼物",
     "blocks": 5,
+    "shapes": {
+      "box": 5
+    },
     "ammo": 30,
     "starShots": 16,
     "starSeconds": 45,
@@ -834,6 +1033,9 @@
     "mechanic": "避开礼物，拆除两翼",
     "mission": "清空目标，保住蓝色礼物",
     "blocks": 11,
+    "shapes": {
+      "box": 11
+    },
     "ammo": 34,
     "starShots": 18,
     "starSeconds": 48,
@@ -849,6 +1051,9 @@
     "mechanic": "避开礼物，拆除两翼",
     "mission": "清空目标，保住蓝色礼物",
     "blocks": 11,
+    "shapes": {
+      "box": 11
+    },
     "ammo": 34,
     "starShots": 18,
     "starSeconds": 48,
@@ -864,6 +1069,9 @@
     "mechanic": "避开礼物，拆除两翼",
     "mission": "清空目标，保住蓝色礼物",
     "blocks": 11,
+    "shapes": {
+      "box": 11
+    },
     "ammo": 34,
     "starShots": 18,
     "starSeconds": 48,
@@ -879,6 +1087,9 @@
     "mechanic": "避开礼物，拆除两翼",
     "mission": "清空目标，保住蓝色礼物",
     "blocks": 11,
+    "shapes": {
+      "box": 11
+    },
     "ammo": 34,
     "starShots": 18,
     "starSeconds": 48,
@@ -894,6 +1105,9 @@
     "mechanic": "避开礼物，拆除两翼",
     "mission": "清空目标，保住蓝色礼物",
     "blocks": 7,
+    "shapes": {
+      "box": 7
+    },
     "ammo": 34,
     "starShots": 16,
     "starSeconds": 45,
@@ -909,6 +1123,9 @@
     "mechanic": "避开礼物，拆除两翼",
     "mission": "清空目标，保住蓝色礼物",
     "blocks": 11,
+    "shapes": {
+      "box": 11
+    },
     "ammo": 34,
     "starShots": 18,
     "starSeconds": 48,
@@ -924,6 +1141,9 @@
     "mechanic": "避开礼物，拆除两翼",
     "mission": "清空目标，保住蓝色礼物",
     "blocks": 11,
+    "shapes": {
+      "box": 11
+    },
     "ammo": 34,
     "starShots": 18,
     "starSeconds": 48,
@@ -939,6 +1159,9 @@
     "mechanic": "避开礼物，拆除两翼",
     "mission": "清空目标，保住蓝色礼物",
     "blocks": 11,
+    "shapes": {
+      "box": 11
+    },
     "ammo": 34,
     "starShots": 18,
     "starSeconds": 48,
@@ -954,6 +1177,11 @@
     "mechanic": "高塔与阶梯组合",
     "mission": "击落全部积木",
     "blocks": 5,
+    "shapes": {
+      "box": 3,
+      "roof": 1,
+      "cylinder": 1
+    },
     "ammo": 30,
     "starShots": 16,
     "starSeconds": 45,
@@ -969,6 +1197,9 @@
     "mechanic": "高塔与阶梯组合",
     "mission": "击落全部积木",
     "blocks": 12,
+    "shapes": {
+      "box": 12
+    },
     "ammo": 36,
     "starShots": 14,
     "starSeconds": 45,
@@ -984,6 +1215,9 @@
     "mechanic": "高塔与阶梯组合",
     "mission": "击落全部积木",
     "blocks": 11,
+    "shapes": {
+      "box": 11
+    },
     "ammo": 34,
     "starShots": 14,
     "starSeconds": 45,
@@ -999,6 +1233,11 @@
     "mechanic": "高塔与阶梯组合",
     "mission": "击落全部积木",
     "blocks": 10,
+    "shapes": {
+      "box": 7,
+      "cylinder": 2,
+      "roof": 1
+    },
     "ammo": 32,
     "starShots": 14,
     "starSeconds": 45,
@@ -1014,6 +1253,9 @@
     "mechanic": "高塔与阶梯组合",
     "mission": "收集 4 块红色积木",
     "blocks": 9,
+    "shapes": {
+      "box": 9
+    },
     "ammo": 30,
     "starShots": 14,
     "starSeconds": 45,
@@ -1029,6 +1271,9 @@
     "mechanic": "高塔与阶梯组合",
     "mission": "击落全部积木",
     "blocks": 7,
+    "shapes": {
+      "box": 7
+    },
     "ammo": 34,
     "starShots": 16,
     "starSeconds": 45,
@@ -1044,6 +1289,11 @@
     "mechanic": "高塔与阶梯组合",
     "mission": "击落全部积木",
     "blocks": 11,
+    "shapes": {
+      "box": 8,
+      "roof": 1,
+      "cylinder": 2
+    },
     "ammo": 34,
     "starShots": 14,
     "starSeconds": 45,
@@ -1059,6 +1309,9 @@
     "mechanic": "高塔与阶梯组合",
     "mission": "收集 4 块红色积木",
     "blocks": 10,
+    "shapes": {
+      "box": 10
+    },
     "ammo": 32,
     "starShots": 14,
     "starSeconds": 45,
@@ -1074,6 +1327,9 @@
     "mechanic": "高塔与阶梯组合",
     "mission": "击落全部积木",
     "blocks": 14,
+    "shapes": {
+      "box": 14
+    },
     "ammo": 40,
     "starShots": 18,
     "starSeconds": 48,
@@ -1089,10 +1345,15 @@
     "mechanic": "上下层支撑传递",
     "mission": "击落全部积木",
     "blocks": 8,
+    "shapes": {
+      "box": 6,
+      "cylinder": 1,
+      "roof": 1
+    },
     "ammo": 36,
     "starShots": 24,
     "starSeconds": 48,
-    "referenceShots": 4
+    "referenceShots": 5
   },
   {
     "number": 74,
@@ -1104,6 +1365,9 @@
     "mechanic": "上下层支撑传递",
     "mission": "收集 4 块红色积木",
     "blocks": 12,
+    "shapes": {
+      "box": 12
+    },
     "ammo": 36,
     "starShots": 22,
     "starSeconds": 55,
@@ -1119,6 +1383,9 @@
     "mechanic": "上下层支撑传递",
     "mission": "击落全部积木",
     "blocks": 13,
+    "shapes": {
+      "box": 13
+    },
     "ammo": 38,
     "starShots": 22,
     "starSeconds": 55,
@@ -1134,6 +1401,11 @@
     "mechanic": "上下层支撑传递",
     "mission": "击落全部积木",
     "blocks": 11,
+    "shapes": {
+      "box": 7,
+      "cylinder": 3,
+      "roof": 1
+    },
     "ammo": 34,
     "starShots": 22,
     "starSeconds": 55,
@@ -1149,6 +1421,9 @@
     "mechanic": "上下层支撑传递",
     "mission": "收集 4 块红色积木",
     "blocks": 12,
+    "shapes": {
+      "box": 12
+    },
     "ammo": 36,
     "starShots": 22,
     "starSeconds": 55,
@@ -1164,6 +1439,9 @@
     "mechanic": "上下层支撑传递",
     "mission": "击落全部积木",
     "blocks": 8,
+    "shapes": {
+      "box": 8
+    },
     "ammo": 36,
     "starShots": 24,
     "starSeconds": 48,
@@ -1179,10 +1457,15 @@
     "mechanic": "上下层支撑传递",
     "mission": "击落全部积木",
     "blocks": 11,
+    "shapes": {
+      "box": 7,
+      "cylinder": 3,
+      "roof": 1
+    },
     "ammo": 34,
     "starShots": 22,
     "starSeconds": 55,
-    "referenceShots": 5
+    "referenceShots": 6
   },
   {
     "number": 80,
@@ -1194,6 +1477,9 @@
     "mechanic": "上下层支撑传递",
     "mission": "收集 4 块红色积木",
     "blocks": 12,
+    "shapes": {
+      "box": 12
+    },
     "ammo": 36,
     "starShots": 22,
     "starSeconds": 55,
@@ -1209,6 +1495,9 @@
     "mechanic": "上下层支撑传递",
     "mission": "击落全部积木",
     "blocks": 13,
+    "shapes": {
+      "box": 13
+    },
     "ammo": 38,
     "starShots": 22,
     "starSeconds": 55,
@@ -1224,6 +1513,9 @@
     "mechanic": "重块与支点选择",
     "mission": "击落全部积木",
     "blocks": 5,
+    "shapes": {
+      "box": 5
+    },
     "ammo": 30,
     "starShots": 16,
     "starSeconds": 45,
@@ -1239,6 +1531,9 @@
     "mechanic": "重块与支点选择",
     "mission": "击落全部积木",
     "blocks": 10,
+    "shapes": {
+      "box": 10
+    },
     "ammo": 32,
     "starShots": 18,
     "starSeconds": 48,
@@ -1254,6 +1549,9 @@
     "mechanic": "重块与支点选择",
     "mission": "击落全部积木",
     "blocks": 10,
+    "shapes": {
+      "box": 10
+    },
     "ammo": 32,
     "starShots": 18,
     "starSeconds": 48,
@@ -1269,6 +1567,10 @@
     "mechanic": "重块与支点选择",
     "mission": "击落全部积木",
     "blocks": 10,
+    "shapes": {
+      "box": 9,
+      "roof": 1
+    },
     "ammo": 32,
     "starShots": 18,
     "starSeconds": 48,
@@ -1284,6 +1586,9 @@
     "mechanic": "重块与支点选择",
     "mission": "击落全部积木",
     "blocks": 10,
+    "shapes": {
+      "box": 10
+    },
     "ammo": 32,
     "starShots": 18,
     "starSeconds": 48,
@@ -1299,6 +1604,9 @@
     "mechanic": "重块与支点选择",
     "mission": "击落全部积木",
     "blocks": 5,
+    "shapes": {
+      "box": 5
+    },
     "ammo": 30,
     "starShots": 16,
     "starSeconds": 45,
@@ -1314,6 +1622,10 @@
     "mechanic": "重块与支点选择",
     "mission": "击落全部积木",
     "blocks": 10,
+    "shapes": {
+      "box": 9,
+      "roof": 1
+    },
     "ammo": 32,
     "starShots": 18,
     "starSeconds": 48,
@@ -1329,6 +1641,9 @@
     "mechanic": "重块与支点选择",
     "mission": "击落全部积木",
     "blocks": 10,
+    "shapes": {
+      "box": 10
+    },
     "ammo": 32,
     "starShots": 18,
     "starSeconds": 48,
@@ -1344,6 +1659,9 @@
     "mechanic": "重块与支点选择",
     "mission": "击落全部积木",
     "blocks": 10,
+    "shapes": {
+      "box": 10
+    },
     "ammo": 32,
     "starShots": 18,
     "starSeconds": 48,
@@ -1359,6 +1677,11 @@
     "mechanic": "全机制组合考验",
     "mission": "收集 2 块红色积木",
     "blocks": 5,
+    "shapes": {
+      "box": 3,
+      "roof": 1,
+      "cylinder": 1
+    },
     "ammo": 30,
     "starShots": 16,
     "starSeconds": 45,
@@ -1374,6 +1697,9 @@
     "mechanic": "全机制组合考验",
     "mission": "击落全部积木",
     "blocks": 10,
+    "shapes": {
+      "box": 10
+    },
     "ammo": 32,
     "starShots": 18,
     "starSeconds": 48,
@@ -1389,6 +1715,9 @@
     "mechanic": "全机制组合考验",
     "mission": "击落全部积木",
     "blocks": 10,
+    "shapes": {
+      "box": 10
+    },
     "ammo": 32,
     "starShots": 12,
     "starSeconds": 45,
@@ -1404,6 +1733,11 @@
     "mechanic": "全机制组合考验",
     "mission": "击落全部积木",
     "blocks": 11,
+    "shapes": {
+      "box": 7,
+      "roof": 2,
+      "cylinder": 2
+    },
     "ammo": 34,
     "starShots": 18,
     "starSeconds": 48,
@@ -1419,6 +1753,9 @@
     "mechanic": "全机制组合考验",
     "mission": "清空目标，保住蓝色礼物",
     "blocks": 11,
+    "shapes": {
+      "box": 11
+    },
     "ammo": 34,
     "starShots": 18,
     "starSeconds": 48,
@@ -1434,6 +1771,9 @@
     "mechanic": "全机制组合考验",
     "mission": "击落全部积木",
     "blocks": 7,
+    "shapes": {
+      "box": 7
+    },
     "ammo": 34,
     "starShots": 16,
     "starSeconds": 45,
@@ -1449,6 +1789,11 @@
     "mechanic": "全机制组合考验",
     "mission": "击落全部积木",
     "blocks": 11,
+    "shapes": {
+      "box": 7,
+      "cylinder": 3,
+      "roof": 1
+    },
     "ammo": 34,
     "starShots": 22,
     "starSeconds": 55,
@@ -1464,6 +1809,9 @@
     "mechanic": "全机制组合考验",
     "mission": "击落全部积木",
     "blocks": 10,
+    "shapes": {
+      "box": 10
+    },
     "ammo": 32,
     "starShots": 18,
     "starSeconds": 48,
@@ -1479,6 +1827,9 @@
     "mechanic": "全机制组合考验",
     "mission": "击落全部积木",
     "blocks": 15,
+    "shapes": {
+      "box": 15
+    },
     "ammo": 42,
     "starShots": 22,
     "starSeconds": 55,

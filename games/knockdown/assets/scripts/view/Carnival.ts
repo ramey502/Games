@@ -22,6 +22,8 @@ export class Carnival {
   private muzzle?: Node;
   private plateMaterial?: Material;
   private plateMesh?: Mesh;
+  private shadowMesh?: Mesh;
+  private shadowMaterial?: Material;
   private imageAspect = 9 / 16;
   get plaqueTexture(): Texture2D {
     return this.textures[2];
@@ -79,7 +81,7 @@ export class Carnival {
       [0, -0.21, 0],
       'timber',
     );
-    // A shallow decorated fairground counter, with clear edges for falling targets.
+    // A freestanding wooden display table: a slim apron leaves its legs and joinery visible.
     s.painted(
       parent,
       'Golden tabletop edge',
@@ -90,17 +92,17 @@ export class Carnival {
     s.painted(
       parent,
       'Teal stage apron',
-      [PHYSICS.platformWidth - 0.2, 0.72, 0.15],
-      [0, -0.79, 0.32],
+      [PHYSICS.platformWidth - 0.2, 0.38, 0.15],
+      [0, -0.62, 0.4],
       'mint',
       'box',
-      '#65968D',
+      '#8CB8A1',
     );
     s.painted(
       parent,
       'Apron lower moulding',
       [PHYSICS.platformWidth, 0.085, 0.22],
-      [0, -1.16, 0.34],
+      [0, -0.85, 0.4],
       'timber',
     );
     for (let x = -3.8; x < 4; x += 0.62) {
@@ -123,13 +125,13 @@ export class Carnival {
           'cylinder',
         );
     }
-    for (const x of [-3.8, -2.8, -1.8, 1.8, 2.8, 3.8])
-      s.ornament(parent, 'Painted apron star', 'star', 0.12, [x, -0.79, 0.407], '#CC984C');
+    for (const x of [-3.2, -2, 2, 3.2])
+      s.ornament(parent, 'Painted apron star', 'star', 0.09, [x, -0.62, 0.48], '#CC984C');
     const badge = s.painted(
       parent,
       'Brass stage medallion',
-      [0.66, 0.08, 0.66],
-      [0, -0.78, 0.47],
+      [0.42, 0.06, 0.42],
+      [0, -0.62, 0.5],
       'brass',
       'cylinder',
     );
@@ -137,20 +139,73 @@ export class Carnival {
     const core = s.mesh(
       parent,
       'Medallion inset',
-      [0.51, 0.025, 0.51],
-      [0, -0.78, 0.518],
+      [0.32, 0.025, 0.32],
+      [0, -0.62, 0.54],
       '#805022',
       'cylinder',
     );
     core.setRotationFromEuler(90, 0, 0);
-    s.ornament(parent, 'Medallion star', 'star', 0.21, [0, -0.78, 0.54], '#EAC37A');
-    // Visible ends need their own supports once the counter sits farther into the scene.
-    for (const x of [-3.65, 3.65]) {
-      s.painted(parent, 'Counter wooden leg', [0.24, 1.65, 0.32], [x, -1.96, 0.08], 'mint');
-      s.painted(parent, 'Counter brass foot', [0.3, 0.12, 0.38], [x, -2.73, 0.08], 'brass');
-      s.painted(parent, 'Counter foot plinth', [0.5, 0.1, 0.56], [x, -2.83, 0.08], 'timber');
+    s.ornament(parent, 'Medallion star', 'star', 0.13, [0, -0.62, 0.56], '#EAC37A');
+    for (const side of [-1, 1]) {
+      for (const rear of [true, false]) {
+        const x = side * (rear ? 3.25 : 3.75);
+        const z = rear ? -0.31 : 0.31;
+        s.painted(parent, 'Table wooden leg', [0.3, 2.43, 0.3], [x, -1.635, z], 'timber');
+        s.painted(
+          parent,
+          'Table painted leg sleeve',
+          [0.32, 1.9, 0.32],
+          [x, -1.56, z],
+          'mint',
+          'box',
+          '#83AB94',
+        );
+        s.painted(parent, 'Table brass foot', [0.34, 0.14, 0.34], [x, -2.77, z], 'brass');
+      }
+      s.painted(parent, 'Table side apron', [0.14, 0.36, 0.78], [side * 3.8, -0.61, 0], 'timber');
+      s.painted(parent, 'Table foot rail', [0.95, 0.14, 1.16], [side * 3.5, -2.83, 0], 'timber');
     }
+    s.painted(parent, 'Table lower stretcher', [6.8, 0.16, 0.16], [0, -2.24, -0.18], 'timber');
+    this.contactShadow(parent);
     return table;
+  }
+  /** A soft floor contact shadow anchors the 3D table to the illustrated deck. */
+  private contactShadow(parent: Node): void {
+    const positions = [0, 0, 0],
+      colors = [0.12, 0.07, 0.025, 0.38],
+      indices: number[] = [];
+    const segments = 48;
+    for (let ring = 1; ring <= 3; ring++) {
+      const radius = ring / 3;
+      for (let i = 0; i < segments; i++) {
+        const angle = (i * Math.PI * 2) / segments;
+        positions.push(Math.cos(angle) * 4.75 * radius, 0, Math.sin(angle) * 1.6 * radius);
+        colors.push(0.12, 0.07, 0.025, ring === 3 ? 0 : ring === 2 ? 0.18 : 0.36);
+        const current = 1 + (ring - 1) * segments + i;
+        const next = 1 + (ring - 1) * segments + ((i + 1) % segments);
+        if (ring === 1) indices.push(0, next, current);
+        else {
+          const inner = current - segments,
+            innerNext = next - segments;
+          indices.push(inner, innerNext, next, inner, next, current);
+        }
+      }
+    }
+    this.shadowMesh = utils.createMesh({ positions, colors, indices });
+    this.shadowMaterial = new Material();
+    this.shadowMaterial.initialize({
+      effectName: 'builtin-unlit',
+      technique: 1,
+      defines: { USE_VERTEX_COLOR: true },
+    });
+    const node = new Node('Soft table floor shadow');
+    parent.addChild(node);
+    node.setPosition(0.25, -2.92, -0.12);
+    const render = node.addComponent(MeshRenderer);
+    render.mesh = this.shadowMesh;
+    render.setMaterial(this.shadowMaterial, 0);
+    render.shadowCastingMode = MeshRenderer.ShadowCastingMode.OFF;
+    render.receiveShadow = 0;
   }
   cannon(parent: Node, s: Shapes): Node {
     const barrel = new Node('Aiming toy cannon');
@@ -228,6 +283,8 @@ export class Carnival {
   destroy(): void {
     this.plateMaterial?.destroy();
     this.plateMesh?.destroy();
+    this.shadowMesh?.destroy();
+    this.shadowMaterial?.destroy();
     for (const t of this.textures) t.destroy();
   }
 }

@@ -779,6 +779,7 @@ export class Hud {
     );
     this.text(root, missionText(level), 0, 8, 26, '#805D35', 510);
     this.text(root, `本关炮弹  ${level.ammo} 发`, 0, -49, 23, '#956B36', 480);
+    if (level.approachPrompt) this.text(root, level.approachPrompt, 0, -89, 20, '#805D35', 510);
     // Insert before the card/backdrop blockers so the primary action wins hit testing.
     const action = () => {
       if (!unlocked) return;

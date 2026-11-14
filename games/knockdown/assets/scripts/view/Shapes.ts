@@ -11,6 +11,7 @@ import {
   Vec4,
 } from 'cc';
 import { BlockSpec } from '../core/levels';
+import { blockMesh, TOY_PALETTE } from '../core/BlockGeometry';
 
 export const COLORS = {
   wood: '#F4DEAB',
@@ -46,7 +47,8 @@ export class Shapes {
         effectName: unlit ? 'builtin-unlit' : 'builtin-standard',
         defines: finish && this.atlas ? { USE_ALBEDO_MAP: true } : {},
       });
-      mat.setProperty(unlit ? 'mainColor' : 'albedo', color(hex));
+      // Use the public color property so Creator applies the sRGB-to-linear conversion.
+      mat.setProperty('mainColor', color(hex));
       if (!unlit) {
         mat.setProperty('roughness', finish === 'brass' ? 0.24 : 0.64);
         mat.setProperty('metallic', finish === 'brass' ? 0.48 : 0.02);
@@ -233,15 +235,20 @@ export class Shapes {
     parent.addChild(node);
     node.setPosition(...spec.position);
     const [w, h, d] = spec.size;
-    this.painted(
-      node,
-      'Painted wooden block',
-      spec.size,
-      [0, 0, 0],
-      spec.kind,
-      'box',
-      spec.protected ? '#64A4DA' : '#FFFFFF',
-    );
+    const shape = spec.shape || 'box';
+    const tint = spec.protected ? TOY_PALETTE.gift : TOY_PALETTE[spec.kind];
+    if (shape === 'arch' || shape === 'roof') {
+      const key = `${shape}:${spec.size.join(',')}`;
+      let mesh = this.meshes.get(key);
+      if (!mesh) {
+        mesh = utils.createMesh(blockMesh(shape, spec.size));
+        this.meshes.set(key, mesh);
+      }
+      this.render(node, 'Sculpted wooden block', mesh, [1, 1, 1], [0, 0, 0], tint, false, 'wood');
+    } else {
+      const size = shape === 'cylinder' ? [Math.min(w, d), h, Math.min(w, d)] : spec.size;
+      this.painted(node, 'Painted wooden block', size, [0, 0, 0], 'wood', shape, tint);
+    }
     if (spec.protected) {
       this.painted(
         node,
@@ -258,32 +265,16 @@ export class Shapes {
         'brass',
       );
     }
-    if (spec.kind !== 'gold') {
-      const radius = Math.min(w, h) * 0.29;
+    // Quiet faces let silhouettes and coordinated paint carry the toy identity.
+    // Reserve a small emblem for the special crown, never float a decal over an arch opening.
+    if (shape === 'box' && /^(crown|star)$/.test(spec.id) && !spec.protected) {
       this.ornament(
         node,
-        'Woodcut motif',
-        spec.kind === 'wood' ? 'sun' : 'star',
-        radius,
+        'Small toy emblem',
+        'star',
+        Math.min(w, h) * 0.18,
         [0, 0, d / 2 + 0.003],
-        spec.kind === 'wood' ? '#C58A32' : '#F5D9A0',
-      );
-      const back = this.ornament(
-        node,
-        'Reverse motif',
-        spec.kind === 'wood' ? 'sun' : 'star',
-        radius,
-        [0, 0, -d / 2 - 0.003],
-        spec.kind === 'wood' ? '#C58A32' : '#F5D9A0',
-      );
-      back.setRotationFromEuler(0, 180, 0);
-    } else {
-      this.painted(
-        node,
-        'Golden edge',
-        [w * 0.97, 0.025, 0.025],
-        [0, h / 2 - 0.06, d / 2 + 0.006],
-        'brass',
+        '#FFF0CE',
       );
     }
     return node;

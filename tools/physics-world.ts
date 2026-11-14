@@ -1,3 +1,7 @@
+import {
+  blockCollision,
+  CYLINDER_SEGMENTS,
+} from '../games/knockdown/assets/scripts/core/BlockGeometry';
 import CANNON from '@cocos/cannon';
 import { PHYSICS, Point3, shotVelocity } from '../games/knockdown/assets/scripts/core/config';
 import { LevelSpec, objectiveBlocks } from '../games/knockdown/assets/scripts/core/levels';
@@ -27,8 +31,31 @@ export function createPhysicsFixture(level: LevelSpec) {
   world.addBody(platform);
   const blocks = level.blocks.map((spec) => {
     const body = new CANNON.Body({ mass: spec.mass, material });
-    body.addShape(new CANNON.Box(new CANNON.Vec3(...spec.size.map((v) => v / 2))));
+    for (const part of blockCollision(spec.shape, spec.size)) {
+      if (part.type === 'box')
+        body.addShape(
+          new CANNON.Box(new CANNON.Vec3(...part.size.map((v) => v / 2))),
+          new CANNON.Vec3(...part.center),
+        );
+      else if (part.type === 'cylinder')
+        body.addShape(
+          new CANNON.Cylinder(part.radius, part.radius, part.height, CYLINDER_SEGMENTS, true),
+        );
+      else
+        body.addShape(
+          new CANNON.ConvexPolyhedron(
+            part.vertices.map((v) => new CANNON.Vec3(...v)),
+            [
+              [0, 3, 2],
+              [0, 1, 3],
+              [0, 2, 1],
+              [1, 2, 3],
+            ],
+          ),
+        );
+    }
     body.position.set(...spec.position);
+    body.aabbNeedsUpdate = true;
     body.collisionFilterGroup = 1;
     body.collisionFilterMask = 7;
     body.linearDamping = PHYSICS.linearDamping;
