@@ -1,0 +1,733 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { startNativeGame, readFriendScore } from '../minigame/app.mjs';
+import { createLayout } from '../minigame/layout.mjs';
+import Matter from 'matter-js';
+import { createGame, SHAPES, parcelPose } from '../src/physics.mjs';
+import { recordProgress, recordResult } from '../src/challenge.mjs';
+
+// Deliberately no window, document, Image, ResizeObserver or browser audio.
+// Drawing is stubbed here; image/layout verification runs against the built bundle.
+function nativeHost({ saveFails = false, delayCard = false } = {}) {
+  const hooks = {},
+    saves = {},
+    shares = [],
+    cards = [],
+    canvases = [];
+  const info = {
+    windowWidth: 390,
+    windowHeight: 844,
+    pixelRatio: 3,
+    safeArea: { top: 47, bottom: 810 },
+  };
+  const noop = () => {};
+  const wx = {
+    createCanvas() {
+      const ctx = new Proxy(
+        {
+          globalAlpha: 1,
+          roundRect: undefined,
+          measureText: (text) => ({ width: String(text).length * 9 }),
+          createLinearGradient: () => ({ addColorStop: noop }),
+        },
+        { get: (target, key) => (key in target ? target[key] : noop) },
+      );
+      const canvas = {
+        width: 0,
+        height: 0,
+        getContext: () => ctx,
+        toTempFilePath(options) {
+          cards.push(options);
+          if (!delayCard) options.success({ tempFilePath: 'wxfile://result.png' });
+        },
+      };
+      canvases.push(canvas);
+      return canvas;
+    },
+    createImage() {
+      return {
+        width: 1536,
+        height: 1536,
+        set src(value) {
+          queueMicrotask(() => this.onload());
+        },
+      };
+    },
+    getWindowInfo: () => info,
+    getMenuButtonBoundingClientRect: () => ({ bottom: 83 }),
+    getStorageSync: (key) => saves[key],
+    setStorageSync(key, value) {
+      if (saveFails) throw Error('storage unavailable');
+      saves[key] = value;
+    },
+    createWebAudioContext() {
+      throw Error('audio unavailable');
+    },
+    vibrateShort: noop,
+    showShareMenu: noop,
+    getLaunchOptionsSync: () => ({ query: {} }),
+    shareAppMessage: (payload) => shares.push(payload),
+  };
+  for (const name of [
+    'TouchStart',
+    'TouchMove',
+    'TouchEnd',
+    'TouchCancel',
+    'WindowResize',
+    'Hide',
+    'Show',
+    'ShareAppMessage',
+  ])
+    wx['on' + name] = (fn) => (hooks[name] = fn);
+  return { wx, hooks, saves, shares, cards, canvases, info };
+}
+const touch = (identifier, x, y) => ({ identifier, clientX: x, clientY: y });
+const center = (r, id = 1) => touch(id, r.x + r.width / 2, r.y + r.height / 2);
+function settle(app) {
+  for (let i = 0; i < 900 && app.game.phase !== 'ready' && app.game.phase !== 'finished'; i++)
+    app.step(1 / 60);
+}
+function deliverAndFinish(app) {
+  app.game.pairs[app.game.placed] = [SHAPES[1], SHAPES[0]];
+  assert.equal(app.game.drop('flat', 180, 250, 0), true);
+  settle(app);
+  assert.equal(app.game.score, 16);
+  app.checkout();
+  settle(app);
+  assert.equal(app.result.score, 16);
+  for (let i = 0; i < 90 && app.departure.active; i++) app.step(1 / 60);
+}
+
+test('checkout banks income before departure; background pauses it and hidden receipt controls cannot restart', async () => {
+  const host = nativeHost(),
+    app = await startNativeGame(host.wx, () => {});
+  app.game.pairs[0] = [SHAPES[1], SHAPES[0]];
+  app.game.drop('flat', 180, 250);
+  settle(app);
+  assert.ok(app.incomePulse);
+  app.checkout();
+  settle(app);
+  assert.equal(app.departure.active, true);
+  assert.equal(app.result.score, 16);
+  assert.equal(host.saves['one-more-best'], 16, 'bank immediately, before presentation');
+  const game = app.game,
+    body = game.cargo[0].body;
+  const snapshot = JSON.stringify({
+    position: body.position,
+    angle: body.angle,
+    score: game.score,
+  });
+  const retry = center(app.layout.restart);
+  host.hooks.TouchStart({ changedTouches: [retry] });
+  host.hooks.TouchEnd({ changedTouches: [retry] });
+  assert.equal(app.game, game);
+  app.frame(1000);
+  app.frame(1050);
+  const progress = app.departure.progress;
+  assert.ok(progress > 0);
+  host.hooks.Hide();
+  app.frame(300000);
+  assert.equal(app.departure.progress, progress);
+  host.hooks.Show({});
+  app.frame(600000);
+  assert.equal(app.departure.progress, progress);
+  for (let i = 0; i < 90; i++) app.frame(600000 + (i + 1) * 17);
+  assert.equal(app.departure.active, false);
+  assert.equal(app.departure.progress, 1);
+  assert.equal(
+    JSON.stringify({ position: body.position, angle: body.angle, score: game.score }),
+    snapshot,
+  );
+  assert.equal(app.controlAt(retry.clientX, retry.clientY), 'restart');
+  app.restart();
+  assert.equal(app.departure.progress, 0);
+  assert.equal(app.incomePulse, null);
+  app.game.destroy();
+});
+
+test('native startup, rendering and real settlement work without browser globals', async () => {
+  assert.equal(typeof document, 'undefined');
+  const host = nativeHost({ saveFails: true });
+  let scheduled;
+  const app = await startNativeGame(host.wx, (fn) => (scheduled = fn));
+  assert.equal(app.platform.screen, host.canvases[0]);
+  assert.equal(app.dpr, 2);
+  assert.equal(typeof host.canvases[0].getContext().roundRect, 'function');
+  scheduled(1000);
+  deliverAndFinish(app);
+  app.frame(1017);
+  assert.equal(app.result.delivered, 1);
+  assert.equal(app.best, 16, 'storage failure must not prevent finishing');
+  app.share();
+  assert.equal(host.shares[0].imageUrl, 'wxfile://result.png');
+  assert.equal(host.shares[0].query, 'from=result&score=16&delivered=1');
+  assert.equal('success' in host.shares[0], false, 'do not infer a successful delivery');
+  assert.deepEqual(host.hooks.ShareAppMessage(), host.shares[0]);
+  app.game.destroy();
+});
+
+test('second finger rotates without dropping; cancellation and backgrounding preserve the run', async () => {
+  const host = nativeHost(),
+    app = await startNativeGame(host.wx, () => {});
+  const primary = center(app.layout.choices[0]);
+  host.hooks.TouchStart({ changedTouches: [primary] });
+  const held = touch(1, 195, app.layout.stage.y + app.layout.stage.height / 2);
+  host.hooks.TouchMove({ changedTouches: [held] });
+  const second = center(app.rotationControl, 2);
+  host.hooks.TouchStart({ changedTouches: [second] });
+  host.hooks.TouchEnd({ changedTouches: [second] });
+  assert.equal(app.activePointer, 1);
+  assert.equal(app.selected.angle, Math.PI / 2);
+  assert.equal(app.game.placed, 0);
+  host.hooks.TouchCancel({ changedTouches: [held] });
+  assert.equal(app.activePointer, null);
+  host.hooks.TouchStart({ changedTouches: [primary] });
+  const world = app.game;
+  host.hooks.Hide();
+  const elapsed = app.time;
+  app.frame(300000);
+  assert.equal(app.time, elapsed);
+  assert.equal(app.activePointer, null);
+  host.hooks.Show({ query: { from: 'result', score: '76', delivered: '2' } });
+  app.frame(600000);
+  assert.equal(app.time, elapsed, 'first resumed frame must not simulate time spent away');
+  assert.equal(app.game, world);
+  assert.match(app.toast.message, /76/);
+  assert.equal(app.game.score, 0, 'friend query is display only');
+  app.game.destroy();
+});
+
+test('late share-card exports cannot replace a new run or newer result', async () => {
+  const host = nativeHost({ delayCard: true }),
+    app = await startNativeGame(host.wx, () => {});
+  deliverAndFinish(app);
+  assert.equal(host.cards.length, 1);
+  app.restart(25);
+  deliverAndFinish(app);
+  host.cards[0].success({ tempFilePath: 'wxfile://stale.png' });
+  assert.equal(app.shareImage, null);
+  host.cards[1].success({ tempFilePath: 'wxfile://current.png' });
+  app.share();
+  assert.equal(host.shares[0].imageUrl, 'wxfile://current.png');
+  app.restart(25);
+  assert.equal(app.result, null);
+  assert.equal(app.shareImage, null);
+  assert.equal(app.best, 16);
+  assert.equal(app.game.placed, 0);
+  app.game.destroy();
+});
+
+test('safe areas, capsule and receipt controls fit supported portrait screens', () => {
+  for (const [width, height, top, bottom] of [
+    [320, 568, 20, 0],
+    [390, 844, 47, 34],
+    [430, 932, 59, 34],
+  ]) {
+    const l = createLayout({
+      windowWidth: width,
+      windowHeight: height,
+      safeArea: { top, bottom: height - bottom },
+      capsule: { bottom: top + 36 },
+    });
+    assert.ok(l.logo.y >= top + 44);
+    assert.ok(l.stage.height > 120);
+    for (const key of [
+      'rotate',
+      'checkout',
+      'restart',
+      'share',
+      'newRun',
+      'vehicle0',
+      'vehicle1',
+      'vehicle2',
+      'vehicle3',
+      'dispatchStart',
+    ]) {
+      assert.ok(l[key].x >= 0 && l[key].right <= width);
+      assert.ok(l[key].y > top && l[key].bottom < height - bottom);
+    }
+    assert.ok(l.restart.bottom < l.share.y && l.share.bottom < l.receipt.bottom);
+    assert.ok(l.newRun.right < l.share.x);
+    assert.ok(l.vehicle0.right < l.vehicle1.x && l.vehicle2.right < l.vehicle3.x);
+    assert.equal(l.vehicle0.y, l.vehicle1.y);
+    assert.equal(l.vehicle2.y, l.vehicle3.y);
+    assert.ok(l.vehicle0.bottom < l.vehicle2.y && l.vehicle1.bottom < l.vehicle3.y);
+    assert.ok(l.vehicle2.bottom < l.dispatchStart.y - 40);
+  }
+});
+
+test('fixed rotation consumes its own touch and becomes unavailable after dropping', async () => {
+  const host = nativeHost(),
+    app = await startNativeGame(host.wx, () => {});
+  assert.equal(app.rotationControl, null);
+  const offer = center(app.layout.choices[0]);
+  host.hooks.TouchStart({ changedTouches: [offer] });
+  host.hooks.TouchEnd({ changedTouches: [offer] });
+  for (let i = 0; i < 120; i++) app.renderer.render(1 / 60, 0);
+  for (let i = 1; i <= 4; i++) {
+    const rect = app.rotationControl,
+      finger = center(rect);
+    host.hooks.TouchStart({ changedTouches: [finger] });
+    app.renderer.render(1 / 60, 0);
+    assert.deepEqual(
+      app.rotationControl,
+      rect,
+      'pressed button must not move away from the finger',
+    );
+    assert.equal(app.selected.angle, (i * Math.PI) / 2);
+    assert.equal(app.activePointer, null, 'button must not start a stage drag');
+    host.hooks.TouchEnd({ changedTouches: [finger] });
+    assert.equal(app.selected.angle, (i * Math.PI) / 2, 'release must not rotate twice');
+    assert.equal(app.game.placed, 0);
+  }
+  const held = touch(1, 195, app.layout.stage.y + app.layout.stage.height * 0.6);
+  host.hooks.TouchStart({ changedTouches: [held] });
+  const second = center(app.rotationControl, 2);
+  host.hooks.TouchStart({ changedTouches: [second] });
+  host.hooks.TouchCancel({ changedTouches: [second] });
+  assert.equal(app.activePointer, 1, 'canceling rotation must leave the box finger active');
+  const preview = { ...app.selected };
+  host.hooks.TouchEnd({ changedTouches: [held] });
+  assert.equal(app.game.placed, 1);
+  assert.ok(Math.abs(parcelPose(app.game.parcels[0]).x - preview.x) < 0.001);
+  assert.ok(Math.abs(parcelPose(app.game.parcels[0]).y - preview.y) < 0.001);
+  assert.equal(app.rotationControl, null);
+  app.game.destroy();
+});
+
+test('fixed rotation stays below the stage while dragging and turning every cargo shape', async () => {
+  const host = nativeHost(),
+    app = await startNativeGame(host.wx, () => {});
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [430, 932],
+  ]) {
+    Object.assign(host.info, {
+      windowWidth: width,
+      windowHeight: height,
+      safeArea: { top: 20, bottom: height - 20 },
+    });
+    app.resize();
+    const stage = app.layout.stage;
+    assert.ok(app.layout.rotate.right < app.layout.checkout.x);
+    assert.equal(app.layout.rotate.y, app.layout.checkout.y);
+    assert.ok(app.layout.checkout.width > 128);
+    for (const shape of SHAPES) {
+      app.select(shape);
+      for (let i = 0; i < 120; i++) app.renderer.render(1 / 60, 0);
+      for (const x of [stage.x + 1, width / 2, stage.right - 1]) {
+        for (let turn = 0; turn < 4; turn++) {
+          app.selected.angle = (turn * Math.PI) / 2;
+          app.selected.visualAngle = app.selected.angle;
+          app.activePointer = 1;
+          app.gesture = { x, y: stage.y + stage.height / 2, fromCard: false, moved: true };
+          app.updateDrag(touch(1, x, stage.y + stage.height / 2));
+          const r = app.rotationControl;
+          assert.equal(r.width, 58);
+          assert.equal(r.height, 58);
+          assert.ok(r.x >= stage.x && r.right <= stage.right);
+          assert.ok(r.y > stage.bottom);
+          assert.deepEqual(r, app.layout.rotate);
+          const a = app.renderer.worldPoint(r.x, r.y),
+            b = app.renderer.worldPoint(r.right, r.bottom);
+          const s = app.selected,
+            pos = app.game.placement(s.shape, s.x, s.y, s.angle);
+          assert.ok(
+            b.x <= pos.x - pos.width / 2 ||
+              a.x >= pos.x + pos.width / 2 ||
+              b.y <= pos.y - pos.height / 2 ||
+              a.y >= pos.y + pos.height / 2,
+            `button overlaps ${shape.id} at ${width}px, x=${x}, turn=${turn}`,
+          );
+          app.cancelDrag();
+        }
+      }
+    }
+  }
+  app.game.destroy();
+});
+
+test('malformed or impossible friend scores do not become challenge data', () => {
+  for (const query of [
+    null,
+    {},
+    { from: 'other', score: 12, delivered: 1 },
+    { from: 'result', score: -1, delivered: 1 },
+    { from: 'result', score: 99999, delivered: 1 },
+    { from: 'result', score: '12', delivered: '13' },
+    { from: 'result', score: '12.5', delivered: '1' },
+  ])
+    assert.equal(readFriendScore(query), null);
+  assert.deepEqual(readFriendScore({ from: 'result', score: '16', delivered: '1' }), {
+    score: 16,
+    delivered: 1,
+  });
+  assert.deepEqual(readFriendScore({ from: 'result', score: '760', delivered: '20' }), {
+    score: 760,
+    delivered: 20,
+  });
+});
+
+test('tall runs keep both the cart and working surface visible, with a locked camera during drag', async () => {
+  const host = nativeHost(),
+    app = await startNativeGame(host.wx, () => {});
+  const assertFraming = () => {
+    const l = app.layout.stage;
+    assert.ok(
+      app.renderer.worldPoint(l.x, l.y + 25).y < app.game.top,
+      'the top of the stack remains within the stage',
+    );
+    assert.ok(
+      app.renderer.worldPoint(l.x, l.bottom - 24).y >= 470,
+      'the cart wheels and shadow remain above the controls',
+    );
+    assert.equal(
+      app.renderer.worldPoint(l.x + l.width / 2, l.bottom - 24).y,
+      470,
+      'the ground anchor never moves as the tower grows',
+    );
+  };
+  for (let i = 0; i < 30; i++) {
+    app.game.pairs[app.game.placed] = [SHAPES[1], SHAPES[0]];
+    app.game.drop('flat', 180, app.game.top - 70);
+    settle(app);
+    if ([7, 15, 29].includes(i)) {
+      for (let frame = 0; frame < 180; frame++) app.renderer.render(1 / 60, app.time);
+      assertFraming();
+    }
+  }
+  for (let i = 0; i < 180; i++) app.renderer.render(1 / 60, app.time);
+  const l = app.layout.stage;
+  assertFraming();
+  const point = center(app.layout.choices[0]);
+  host.hooks.TouchStart({ changedTouches: [point] });
+  const held = touch(1, l.x + l.width / 2, l.y + 90);
+  host.hooks.TouchMove({ changedTouches: [held] });
+  const before = app.renderer.worldPoint(held.clientX, held.clientY);
+  for (let i = 0; i < 120; i++) app.renderer.render(1 / 60, app.time);
+  assert.deepEqual(app.renderer.worldPoint(held.clientX, held.clientY), before);
+  assertFraming();
+  const selected = { ...app.selected };
+  host.hooks.TouchEnd({ changedTouches: [held] });
+  assert.equal(app.game.placed, 31);
+  assert.ok(Math.abs(parcelPose(app.game.parcels.at(-1)).x - selected.x) < 0.001);
+  assert.ok(Math.abs(parcelPose(app.game.parcels.at(-1)).y - selected.y) < 0.001);
+  app.game.destroy();
+});
+
+test('result retry keeps the entire choice seed while change-boxes starts a fresh sequence', async () => {
+  const host = nativeHost(),
+    app = await startNativeGame(host.wx, () => {});
+  const sequence = (seed) => {
+    const g = createGame(Matter, seed),
+      result = [];
+    for (let i = 0; i < 40; i++) {
+      result.push(g.offers.map((s) => s.id));
+      g.placed++;
+    }
+    g.destroy();
+    return result;
+  };
+  app.restart(42);
+  const original = sequence(app.game.seed);
+  deliverAndFinish(app);
+  const press = (key) => {
+    const point = center(app.layout[key]);
+    host.hooks.TouchStart({ changedTouches: [point] });
+    host.hooks.TouchEnd({ changedTouches: [point] });
+  };
+  press('restart');
+  assert.equal(app.game.seed, 42);
+  assert.deepEqual(sequence(app.game.seed), original);
+  assert.equal(app.game.placed, 0);
+  assert.equal(app.recordTarget, 16);
+  deliverAndFinish(app);
+  press('newRun');
+  assert.ok(app.dispatch);
+  press('dispatchStart');
+  assert.notEqual(app.game.seed, 42);
+  assert.notDeepEqual(sequence(app.game.seed), original);
+  assert.equal(app.best, 16);
+  app.game.destroy();
+});
+
+test('record progress celebrates settled earnings once; lost earnings are not banked as a record', async () => {
+  const host = nativeHost();
+  host.saves['one-more-best'] = 24;
+  const app = await startNativeGame(host.wx, () => {}),
+    sounds = [];
+  app.sound.play = (kind) => sounds.push(kind);
+  for (let i = 0; i < 2; i++) {
+    app.game.pairs[app.game.placed] = [SHAPES[1], SHAPES[0]];
+    app.game.drop('flat', 180, app.game.top - 70);
+    settle(app);
+  }
+  assert.equal(app.game.score, 32);
+  assert.equal(app.recordTarget, 24);
+  assert.equal(app.best, 24);
+  assert.equal(host.saves['one-more-best'], 24);
+  assert.deepEqual(
+    sounds.filter((s) => s === 'record'),
+    ['record'],
+  );
+  assert.equal(recordProgress(32, app.recordTarget).exceeded, true);
+  const last = app.game.cargo.at(-1);
+  Matter.Sleeping.set(last.body, false);
+  Matter.Body.setPosition(last.body, { x: 340, y: 600 });
+  app.step(1 / 60);
+  assert.equal(app.game.score, 16);
+  assert.equal(recordProgress(app.game.score, app.recordTarget).exceeded, false);
+  app.checkout();
+  settle(app);
+  assert.equal(app.result.score, 16);
+  assert.equal(app.result.newBest, false);
+  assert.equal(app.best, 24);
+  assert.match(recordResult(16, 24), /¥9/);
+  app.restart();
+  assert.equal(app.recordCelebrated, false);
+  for (let i = 0; i < 2; i++) {
+    app.game.pairs[app.game.placed] = [SHAPES[1], SHAPES[0]];
+    app.game.drop('flat', 180, app.game.top - 70);
+    settle(app);
+  }
+  app.checkout();
+  settle(app);
+  assert.equal(app.result.newBest, true);
+  assert.equal(app.result.previousBest, 24);
+  assert.equal(host.saves['one-more-best'], 32);
+  app.restart();
+  assert.equal(app.recordTarget, 32);
+  app.game.destroy();
+});
+
+test('garage cancellation preserves the run and each vehicle banks its own record', async () => {
+  const host = nativeHost();
+  host.saves['one-more-best'] = 152;
+  const app = await startNativeGame(host.wx, () => {});
+  const press = (key) => {
+    const p = center(app.layout[key]);
+    host.hooks.TouchStart({ changedTouches: [p] });
+    host.hooks.TouchEnd({ changedTouches: [p] });
+  };
+  const original = app.game;
+  app.select(app.game.offers[0]);
+  press('dispatchOpen');
+  press('vehicle1');
+  press('dispatchClose');
+  assert.equal(app.game, original);
+  assert.equal(app.game.placed, 0);
+  assert.equal(app.best, 152);
+  press('dispatchOpen');
+  press('vehicle1');
+  press('dispatchStart');
+  assert.equal(app.game.scene.id, 'warehouse');
+  assert.equal(app.game.vehicle.id, 'flatbed');
+  assert.equal(app.recordTarget, 0);
+  assert.equal(app.best, 0);
+  deliverAndFinish(app);
+  assert.equal(host.saves['one-more-best-warehouse-flatbed'], 16);
+  assert.equal(host.saves['one-more-best'], 152);
+  press('restart');
+  assert.equal(app.recordTarget, 16);
+  assert.equal(app.game.vehicle.id, 'flatbed');
+  press('dispatchOpen');
+  press('vehicle0');
+  press('dispatchStart');
+  assert.equal(app.best, 152);
+  assert.equal(app.recordTarget, 152);
+  app.game.pairs[0] = [SHAPES[1], SHAPES[0]];
+  app.game.drop('flat', 180, 250);
+  settle(app);
+  app.openDispatch();
+  assert.equal(app.dispatch, null, 'mid-run changes must not erase a load');
+  app.game.destroy();
+});
+
+test('native career banks only retained freight once, while same-seed replay earns again', async () => {
+  const host = nativeHost(),
+    app = await startNativeGame(host.wx, () => {});
+  host.saves['one-more-best'] = 152;
+  app.restart(42);
+  for (let i = 0; i < 2; i++) {
+    app.game.pairs[app.game.placed] = [SHAPES[1], SHAPES[0]];
+    app.game.drop('flat', 180, app.game.top - 70);
+    settle(app);
+  }
+  assert.equal(app.game.score, 32);
+  assert.equal(app.career.snapshot.total, 0);
+  const last = app.game.cargo.at(-1);
+  Matter.Sleeping.set(last.body, false);
+  Matter.Body.setPosition(last.body, { x: 340, y: 600 });
+  app.step(1 / 60);
+  app.checkout();
+  settle(app);
+  assert.equal(app.result.progress.added, 16);
+  app.finish();
+  assert.equal(app.career.snapshot.total, 16);
+  app.restart();
+  assert.equal(app.game.seed, 42);
+  deliverAndFinish(app);
+  assert.equal(app.career.snapshot.total, 32);
+  app.game.destroy();
+  const next = await startNativeGame(host.wx, () => {});
+  assert.equal(next.career.snapshot.total, 32);
+  next.game.destroy();
+});
+test('native unlock changes dispatch availability, persists the chosen vehicle and keeps records separate', async () => {
+  const host = nativeHost();
+  host.saves['one-more-best'] = 152;
+  const app = await startNativeGame(host.wx, () => {});
+  app.openDispatch();
+  app.dispatch.vehicle = 'tricycle';
+  assert.equal(app.enabled('dispatchStart'), false);
+  app.startDispatch();
+  assert.equal(app.game.vehicle.id, 'trolley');
+  app.restart(42, { vehicle: 'tricycle' });
+  assert.equal(app.game.vehicle.id, 'trolley');
+  app.career.credit('past-freight', 284);
+  deliverAndFinish(app);
+  assert.equal(app.result.progress.newVehicle.id, 'tricycle');
+  app.openDispatch();
+  assert.equal(app.dispatch.vehicle, 'tricycle');
+  assert.equal(app.enabled('dispatchStart'), true);
+  app.startDispatch();
+  assert.equal(app.game.vehicle.id, 'tricycle');
+  assert.equal(app.game.supports.length, 3);
+  assert.equal(app.best, 0);
+  deliverAndFinish(app);
+  assert.equal(host.saves['one-more-best-warehouse-tricycle'], 16);
+  assert.equal(host.saves['one-more-best'], 152);
+  assert.equal(app.career.snapshot.total, 316);
+  app.game.destroy();
+  const next = await startNativeGame(host.wx, () => {});
+  assert.equal(next.game.vehicle.id, 'tricycle');
+  assert.equal(next.best, 16);
+  assert.equal(next.career.snapshot.total, 316);
+  next.game.destroy();
+});
+test('new vehicle and its wheels stay inside the stage on small phones and tall towers', async () => {
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [430, 932],
+  ]) {
+    const host = nativeHost();
+    host.info.windowWidth = width;
+    host.info.windowHeight = height;
+    host.info.safeArea = { top: 20, bottom: height };
+    const app = await startNativeGame(host.wx, () => {});
+    app.career.credit('past', 300);
+    app.restart(42, { vehicle: 'tricycle' });
+    for (const count of [0, 18]) {
+      for (let i = 0; i < count; i++) {
+        app.game.pairs[app.game.placed] = [SHAPES[1], SHAPES[0]];
+        app.game.drop('flat', 180, app.game.top - 70);
+        settle(app);
+      }
+      for (let i = 0; i < 180; i++) app.renderer.render(1 / 60, app.time);
+      const l = app.layout.stage;
+      assert.ok(app.renderer.worldPoint(l.x + 4, l.y).x < 96);
+      assert.ok(app.renderer.worldPoint(l.right - 4, l.y).x > 362);
+      assert.ok(app.renderer.worldPoint(l.x, l.bottom - 24).y >= 470);
+      assert.ok(app.renderer.worldPoint(l.x, l.y + 25).y < app.game.top);
+    }
+    app.game.destroy();
+  }
+});
+
+test('retired market preferences return to warehouse with earned vehicles, freight and the higher historical record', async () => {
+  const host = nativeHost();
+  host.saves['one-more-career-v1'] = {
+    version: 1,
+    total: 428,
+    runs: 3,
+    paid: ['old-one', 'old-two', 'old-three'],
+    preferred: { scene: 'market', vehicle: 'flatbed' },
+  };
+  host.saves['one-more-best-warehouse-flatbed'] = 96;
+  host.saves['one-more-best-market-flatbed'] = 168;
+  host.saves['one-more-best'] = 202;
+  const app = await startNativeGame(host.wx, () => {});
+  assert.equal(app.game.scene.id, 'warehouse');
+  assert.equal(app.game.vehicle.id, 'flatbed');
+  assert.equal(app.best, 168);
+  assert.equal(app.career.snapshot.total, 428);
+  assert.equal(app.career.snapshot.runs, 3);
+  assert.deepEqual(app.career.snapshot.paid, ['old-one', 'old-two', 'old-three']);
+  app.openDispatch();
+  assert.equal(app.dispatchBest, 168);
+  app.dispatch.vehicle = 'tricycle';
+  assert.equal(app.enabled('dispatchStart'), true);
+  app.dispatch = null;
+  deliverAndFinish(app);
+  assert.equal(app.career.snapshot.total, 444);
+  assert.equal(host.saves['one-more-best-warehouse-flatbed'], 168);
+  assert.equal(host.saves['one-more-best-market-flatbed'], 168);
+  assert.equal(host.saves['one-more-best'], 202);
+  assert.equal(host.saves['one-more-career-v1'].preferred.scene, 'warehouse');
+  app.game.destroy();
+  const reopened = await startNativeGame(host.wx, () => {});
+  assert.equal(reopened.best, 168);
+  assert.equal(reopened.career.snapshot.total, 444);
+  reopened.game.destroy();
+});
+
+test('both unlock receipts finish their milestone; fourth card stays locked until 1200 and selects tier three afterwards', async () => {
+  for (const [before, vehicle, name] of [
+    [284, 'tricycle', '小三轮'],
+    [1184, 'shortbed', '短货台搬运车'],
+  ]) {
+    const host = nativeHost(),
+      app = await startNativeGame(host.wx, () => {});
+    app.career.credit('previous-earned', before);
+    app.openDispatch();
+    const point = center(app.layout[vehicle === 'shortbed' ? 'vehicle3' : 'vehicle2']);
+    host.hooks.TouchStart({ changedTouches: [point] });
+    host.hooks.TouchEnd({ changedTouches: [point] });
+    assert.equal(app.dispatch.vehicle, vehicle);
+    assert.equal(app.enabled('dispatchStart'), false);
+    app.startDispatch();
+    assert.equal(app.game.vehicle.id, 'trolley');
+    app.dispatch = null;
+    deliverAndFinish(app);
+    assert.equal(app.result.progress.newVehicle.id, vehicle);
+    const context = host.canvases[0].getContext('2d'),
+      words = [],
+      rectangles = [],
+      original = context.roundRect;
+    context.fillText = (value) => words.push(String(value));
+    context.roundRect = (...args) => {
+      rectangles.push(args);
+      original.apply(context, args);
+    };
+    app.result.progressAge = 1;
+    app.view.render(app, app.time);
+    assert.ok(words.includes(`新车到手 · ${name}`));
+    const l = app.layout,
+      full = rectangles.filter(
+        ([x, y, w, h]) =>
+          x === l.receipt.x + 26 && y === l.restart.y - 22 && w === l.receipt.width - 52 && h === 6,
+      );
+    assert.equal(full.length, 2, 'background and completed fill share the full milestone width');
+    app.openDispatch();
+    assert.equal(app.dispatch.vehicle, vehicle);
+    assert.equal(app.enabled('dispatchStart'), true);
+    app.startDispatch();
+    assert.equal(app.game.vehicle.id, vehicle);
+    assert.equal(app.game.vehicle.tier, vehicle === 'shortbed' ? 3 : 2);
+    const firstOffers = app.game.offers.map((s) => s.id),
+      seed = app.game.seed;
+    app.restart();
+    assert.equal(app.game.seed, seed);
+    assert.deepEqual(
+      app.game.offers.map((s) => s.id),
+      firstOffers,
+    );
+    app.game.destroy();
+    const reopened = await startNativeGame(host.wx, () => {});
+    assert.equal(reopened.game.vehicle.id, vehicle);
+    assert.equal(reopened.career.snapshot.total, before + 16);
+    reopened.game.destroy();
+  }
+});

@@ -1,53 +1,104 @@
-import { createGame, LIMIT, SHAPES } from './physics.mjs';
-import { ORDERS } from './orders.mjs';
-import { createRenderer, drawChoice } from './art.mjs';
+import { createGame, SHAPES } from './physics.mjs';
+import { recordProgress, freshSeed } from './challenge.mjs';
+import { createRenderer, drawChoice, drawVehicle } from './art.mjs';
 import { createSound } from './sound.mjs';
+import { loadArt } from './assets.mjs';
+import { resultShareData, shareResult } from './share.mjs';
+import { createDeparture } from './feedback.mjs';
+import { VEHICLES, setupOptions, recordKey, readVehicleRecord } from './routes.mjs';
+import {
+  CAREER_KEY,
+  createCareer,
+  newRunId,
+  careerGoal,
+  availableSetup,
+  canUseVehicle,
+} from './career.mjs';
 
 const $ = (id) => document.getElementById(id);
 if (!window.Matter) {
   $('load-error').hidden = false;
   throw new Error('Matter.js did not load');
 }
-let orderIndex = Math.max(
-  0,
-  ORDERS.findIndex((order) => order.id === new URLSearchParams(location.search).get('order')),
-);
-let game = createGame(window.Matter, 1, ORDERS[orderIndex]),
+try {
+  await loadArt();
+} catch (error) {
+  $('load-error').hidden = false;
+  throw error;
+}
+// Legacy order links also open the restored free-stacking game.
+const pageURL = new URL(location.href);
+if (pageURL.searchParams.has('order')) {
+  pageURL.searchParams.delete('order');
+  history.replaceState(null, '', pageURL);
+}
+const career = createCareer({
+  read: () => {
+    const raw = localStorage.getItem(CAREER_KEY);
+    try {
+      return JSON.parse(raw || 'null');
+    } catch {
+      return null;
+    }
+  },
+  write: (value) => localStorage.setItem(CAREER_KEY, JSON.stringify(value)),
+});
+let runId = newRunId(),
+  resultProgress = null,
+  progressAge = 0;
+let game = createGame(window.Matter, undefined, career.snapshot.preferred),
   selected = null,
   activePointer = null,
   choiceVersion = -1;
 let shownPhase = '',
   toastTimer,
   best = 0,
-  lastScore = 0,
-  gestureStart = null;
-let lastBonus = 0,
-  lastFilled = 0;
+  recordTarget = 0,
+  recordCelebrated = false,
+  gestureStart = null,
+  resultShare = null,
+  sharing = false;
+let dispatch = null;
 let lastTime = 0,
   accumulator = 0,
   suspended = false;
 const STEP = 1000 / 60;
 const sound = createSound();
+const departure = createDeparture();
+const pressedButtons = new Map();
+function releaseButton(event) {
+  pressedButtons.get(event.pointerId)?.classList.remove('is-pressed');
+  pressedButtons.delete(event.pointerId);
+}
+function releaseButtons() {
+  for (const button of pressedButtons.values()) button.classList.remove('is-pressed');
+  pressedButtons.clear();
+}
+// Rotation prevents the browser's default touch action, so :active alone is unreliable.
+document.addEventListener('pointerdown', (event) => {
+  const button = event.target.closest(
+    '.actions button, #restart, #new-run, #share-result, .icon-button',
+  );
+  if (event.pointerType !== 'touch' || !button || button.disabled) return;
+  button.classList.add('is-pressed');
+  pressedButtons.set(event.pointerId, button);
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  document.addEventListener(type, releaseButton);
+}
 const renderer = createRenderer(
   $('world'),
   () => game,
   () => selected,
 );
+function updateRotationControl() {
+  $('rotate').disabled = suspended || !!dispatch || !selected || game.phase !== 'ready';
+}
 function readBest() {
-  try {
-    best = Math.max(0, Number(localStorage.getItem(`one-more-v2-best-${game.order.id}`)) || 0);
-  } catch {
-    best = 0;
-  }
-  $('record').textContent = `本单最高 ¥${best}`;
+  best = readVehicleRecord((key) => localStorage.getItem(key), setupOptions(game));
+  recordTarget = best;
 }
 readBest();
-$('order-select').innerHTML = ORDERS.map(
-  (order, index) =>
-    `<option value="${index}">${String(index + 1).padStart(2, '0')} · ${order.name}</option>`,
-).join('');
-$('order-select').value = String(orderIndex);
-$('order-subtitle').textContent = game.order.subtitle;
 
 function toast(message, warn = false) {
   clearTimeout(toastTimer);
@@ -79,17 +130,33 @@ function select(shape) {
   updateUI();
 }
 
+function layoutChoices() {
+  document.querySelectorAll('.choice').forEach((button) => {
+    const canvas = button.querySelector('canvas');
+    const shape = SHAPES.find((s) => s.id === button.dataset.shape);
+    const bounds = drawChoice(canvas, shape);
+    const halfTag = button.querySelector('.value').offsetWidth / 2;
+    const tagX = Math.max(
+      halfTag + 4,
+      Math.min(canvas.clientWidth - halfTag - 4, bounds.left + bounds.width * 0.75),
+    );
+    button.style.setProperty('--price-x', `${tagX}px`);
+    button.style.setProperty('--parcel-left', `${bounds.left}px`);
+    button.style.setProperty('--parcel-top', `${canvas.offsetTop + bounds.top}px`);
+  });
+}
+
 function renderChoices() {
   if (choiceVersion === game.placed) return;
   choiceVersion = game.placed;
   $('choices').replaceChildren();
   for (const shape of game.offers) {
     const button = document.createElement('button');
-    button.className = 'choice';
+    button.className = shape.rare ? 'choice rare' : 'choice';
     button.dataset.shape = shape.id;
     button.setAttribute('aria-pressed', 'false');
     button.setAttribute('aria-label', `${shape.name}，运费${shape.value}元，${shape.tag}`);
-    button.innerHTML = `${game.held[shape.id] ? `<span class="held-badge">留了 ${game.held[shape.id]} 单</span>` : ''}<canvas aria-hidden="true"></canvas><span class="label"><span class="name">${shape.name}</span><span class="tag">${shape.tag}</span></span><span class="value"><small>¥</small>${shape.value}</span>`;
+    button.innerHTML = `<canvas aria-hidden="true"></canvas><span class="value"><small>¥</small>${shape.value}</span>`;
     button.addEventListener('pointerdown', (event) => {
       if (event.pointerType !== 'touch' || activePointer !== null || game.phase !== 'ready') return;
       event.preventDefault();
@@ -107,45 +174,52 @@ function renderChoices() {
       }
     });
     $('choices').append(button);
-    drawChoice(button.querySelector('canvas'), shape);
   }
-  $('next-pair').textContent = game.placed >= LIMIT - 1 ? '这车的最后一件' : game.nextShape.name;
+  layoutChoices();
 }
 
 function updateUI() {
+  $('dispatch-open').hidden = game.placed > 0;
+  const goal = careerGoal(career.snapshot);
+  $('career-goal').hidden = game.placed > 0 || !!selected;
+  $('career-caption').textContent = goal.vehicle
+    ? `${goal.vehicle.name} · 还差 ¥${goal.remaining}`
+    : `车库 ${VEHICLES.length} / ${VEHICLES.length} · 换辆车试试`;
+  $('career-meter').value = goal.ratio;
+  if (
+    $('score').textContent !== String(game.score) &&
+    !matchMedia('(prefers-reduced-motion: reduce)').matches
+  ) {
+    document
+      .querySelector('.earnings')
+      .animate(
+        [
+          { transform: 'scale(1)' },
+          { transform: 'scale(1.08) rotate(-2deg)' },
+          { transform: 'scale(1)' },
+        ],
+        { duration: 300 },
+      );
+  }
   $('score').textContent = String(game.score);
-  const targets = game.targetStates;
-  $('order-progress').innerHTML = targets
-    .map(
-      (target, i) =>
-        `<span class="${target.filled ? 'filled' : ''}">${target.filled ? '✓' : i + 1} ${target.name}</span>`,
-    )
-    .join('');
-  $('order-bonus').textContent = game.bonus
-    ? `已拿到 +¥${game.bonus}`
-    : `填齐 +¥${game.order.bonus}`;
-  $('order-bonus').classList.toggle('earned', !!game.bonus);
-  $('order-select').disabled = !['ready', 'finished'].includes(game.phase);
-
   $('loaded').textContent = String(game.cargo.filter((p) => p.secured).length);
   $('lost-count').textContent = String(Math.min(3, game.lost));
-  $('lives').setAttribute('aria-label', `还可失误${Math.max(0, 3 - game.lost)}次`);
+  $('lives').setAttribute('aria-label', `还可掉落${Math.max(0, 3 - game.lost)}件`);
   [...$('lives').children].forEach((el, i) => el.classList.toggle('used', i < game.lost));
-  $('turn').textContent = `${String(Math.min(game.placed + 1, LIMIT)).padStart(2, '0')} / ${LIMIT}`;
   const ready = game.phase === 'ready';
+  const turn = Math.max(1, game.placed + (ready ? 1 : 0));
+  $('turn').textContent = `第 ${turn} 件`;
+  $('turn').setAttribute('aria-label', `第${turn}次选择`);
+  const record = recordProgress(game.score, recordTarget);
+  $('record').textContent = record.title;
+  $('record-progress').textContent = record.detail;
+  $('record-progress').classList.toggle('exceeded', record.exceeded);
   document.querySelectorAll('.choice').forEach((b) => (b.disabled = !ready));
-  $('rotate').disabled = !ready || !selected;
+  updateRotationControl();
   $('checkout').disabled = !ready || game.placed === 0 || activePointer !== null;
   $('checkout').innerHTML =
-    `<span>${ready ? '收工' : game.phase === 'closing' ? '清点中' : '等箱子稳住'}</span><strong>¥${game.score} <i>↗</i></strong>`;
-  $('choice-title').textContent = ready
-    ? selected
-      ? '摆好位置，松手放下'
-      : '这次，装哪件？'
-    : game.phase === 'closing'
-      ? '清点这一车的收获'
-      : '别急，让它稳一稳…';
-  $('risk-hint').textContent = game.lost === 2 ? '再失误一次就收摊' : '未选的留到下一单';
+    `<span>${ready ? '收工' : game.phase === 'finished' ? '已收工' : game.phase === 'closing' ? '清点中' : '稳一稳…'}</span><strong>¥${game.score}</strong>`;
+  $('checkout').dataset.waiting = String(!ready);
 }
 
 function updateDrag(event) {
@@ -159,17 +233,22 @@ function updateDrag(event) {
     event.clientX >= rect.left &&
     event.clientX <= rect.right;
   if (!inside) return;
+  gestureStart.point = {
+    pointerId: event.pointerId,
+    clientX: event.clientX,
+    clientY: event.clientY,
+  };
   const point = renderer.worldPoint(event.clientX, event.clientY);
-  const visibleTop = renderer.worldPoint(
-    event.clientX,
-    $('order-panel').getBoundingClientRect().bottom + 18,
-  ).y;
+  const visibleTop = renderer.worldPoint(event.clientX, rect.top + 49).y;
   const height =
     Math.abs(Math.cos(selected.angle)) * selected.shape.height +
     Math.abs(Math.sin(selected.angle)) * selected.shape.width;
+  const width =
+    Math.abs(Math.cos(selected.angle)) * selected.shape.width +
+    Math.abs(Math.sin(selected.angle)) * selected.shape.height;
   const pos = game.placement(
     selected.shape,
-    point.x,
+    renderer.clampDragX(point.x, width),
     Math.max(visibleTop + height / 2, point.y - point.fingerOffset),
     selected.angle,
   );
@@ -221,7 +300,7 @@ document.addEventListener('pointerup', (event) => {
       document.querySelectorAll('.choice').forEach((b) => b.classList.remove('selected'));
     } else {
       selected.dragging = false;
-      toast(game.lastRejection || '这里太挤了，往上挪一点', true);
+      toast('这里太挤了，往上挪一点', true);
     }
   } else if (selected) selected.dragging = false;
   updateUI();
@@ -236,8 +315,14 @@ function cancelDrag(event) {
 document.addEventListener('pointercancel', cancelDrag);
 document.addEventListener('lostpointercapture', cancelDrag);
 $('rotate').addEventListener('pointerdown', (event) => {
+  // Rotation uses its own finger; the other finger can keep dragging the parcel.
+  event.stopPropagation();
   if (event.pointerType === 'touch') {
     event.preventDefault();
+    if (!selected || game.phase !== 'ready') return;
+    $('rotate').classList.add('is-pressed');
+    pressedButtons.set(event.pointerId, $('rotate'));
+    $('rotate').setPointerCapture(event.pointerId);
     rotate();
   }
 });
@@ -248,10 +333,20 @@ function rotate() {
   if (!selected || game.phase !== 'ready') return;
   sound.unlock();
   selected.angle += Math.PI / 2;
-  const pos = game.placement(selected.shape, selected.x, selected.y, selected.angle);
+  const width =
+    Math.abs(Math.cos(selected.angle)) * selected.shape.width +
+    Math.abs(Math.sin(selected.angle)) * selected.shape.height;
+  const pos = game.placement(
+    selected.shape,
+    renderer.clampDragX(selected.x, width),
+    selected.y,
+    selected.angle,
+  );
   selected.x = pos.x;
   selected.y = pos.y;
+  if (selected.dragging && gestureStart?.point) updateDrag(gestureStart.point);
   sound.play('rotate');
+  updateRotationControl();
 }
 $('sound').addEventListener('click', () => {
   const on = sound.toggle();
@@ -268,104 +363,227 @@ $('checkout').addEventListener('click', () => {
 });
 
 function showResult() {
+  if (resultProgress || game.phase !== 'finished') return;
+  resultProgress = career.credit(runId, game.score);
+  progressAge = 0;
   const newBest = game.score > best;
   best = Math.max(best, game.score);
   try {
-    localStorage.setItem(`one-more-v2-best-${game.order.id}`, String(best));
+    localStorage.setItem(recordKey(setupOptions(game)), String(best));
   } catch {}
-  $('record').textContent = `本单最高 ¥${best}`;
-  const completed = game.targetStates.filter((target) => target.filled).length;
-  $('result-title').textContent = game.bonus ? '拼好了，漂亮收工！' : '这车先到这里';
-  $('result-subtitle').textContent = game.bonus
-    ? '空位都用上了，还能摆得更赚吗？'
-    : `还有 ${3 - completed} 处没填好，换个摆法再试试。`;
-  $('result-stamp').textContent = game.bonus ? '整单验收通过' : `已填好 ${completed} / 3`;
-  $('result-base').textContent = `¥${game.baseScore}`;
-  $('result-bonus').textContent = game.bonus ? `+¥${game.bonus}` : `未完成 · ¥0`;
+  $('result-title').textContent = game.finishReason === 'loss' ? '这车先到这里' : '今天就到这儿';
+  $('result-subtitle').textContent =
+    game.finishReason === 'loss'
+      ? `掉了 ${game.lost} 件，留下的货照样结算。`
+      : '知道什么时候收工，也是本事。';
+  $('result-stamp').textContent = newBest
+    ? '个人新纪录'
+    : game.finishReason === 'loss'
+      ? '下车慢一点'
+      : '稳稳到手';
   $('result-score').textContent = String(game.score);
   $('result-cargo').textContent = `${game.cargo.length} 件 / 已尝试 ${game.placed} 件`;
   $('result-loss').textContent =
     `${game.lost} 件 · ¥${game.parcels.filter((p) => p.lost).reduce((sum, p) => sum + p.shape.value, 0)}`;
-  $('result-record').textContent = `¥${best}`;
-  $('result-message').textContent = newBest
-    ? '新的本单纪录！试试另一种摆法。'
-    : '同一订单，从相同的候选箱重新开始。';
+  const goal = careerGoal(resultProgress.after);
+  $('result-message').textContent = resultProgress.newVehicle
+    ? `新车到手 · ${resultProgress.newVehicle.name}`
+    : goal.vehicle
+      ? `还差 ¥${goal.remaining} 解锁${goal.vehicle.name}`
+      : `车库 ${VEHICLES.length} / ${VEHICLES.length} · 全部已解锁`;
+  $('new-run').textContent = resultProgress.newVehicle ? '试试新车' : '换车接活';
+  updateReceiptProgress(0);
+  resultShare = resultShareData({ score: game.score, delivered: game.cargo.length });
+  resetShareFeedback();
+  clearTimeout(toastTimer);
+  $('toast').classList.remove('visible');
+  if (departure.start(game.finishReason, game.cargo.length, renderer.reducedMotion))
+    sound.play('departure');
+  else revealResult();
+}
+function updateReceiptProgress(dt) {
+  if (!resultProgress) return;
+  progressAge += dt;
+  const t = 1 - Math.pow(1 - Math.min(1, progressAge / 0.7), 3);
+  $('result-record').textContent =
+    `¥${Math.round(resultProgress.before.total + resultProgress.added * t)}`;
+  const milestone = resultProgress.newVehicle || careerGoal(resultProgress.after).vehicle;
+  const before = milestone ? Math.min(1, resultProgress.before.total / milestone.unlockAt) : 1;
+  const after = milestone ? Math.min(1, resultProgress.after.total / milestone.unlockAt) : 1;
+  $('result-meter').value = before + (after - before) * t;
+  $('result-save').hidden = career.saved;
+}
+function revealResult() {
   $('result').hidden = false;
   $('restart').focus({ preventScroll: true });
   sound.play('finished');
 }
-function restart(index = orderIndex) {
+function restart(seed = game.seed, options = setupOptions(game)) {
+  career.flush();
+  options = availableSetup(career.snapshot, options);
+  runId = newRunId();
+  resultProgress = null;
+  progressAge = 0;
+  releaseButtons();
   sound.unlock();
   game.destroy();
-  orderIndex = index;
-  game = createGame(window.Matter, 1, ORDERS[orderIndex]);
+  game = createGame(window.Matter, seed, options);
+  dispatch = null;
+  $('dispatch').hidden = true;
+  recordCelebrated = false;
   selected = null;
   activePointer = null;
   gestureStart = null;
   choiceVersion = -1;
   shownPhase = '';
-  lastScore = 0;
-  lastBonus = 0;
-  lastFilled = 0;
   accumulator = 0;
   renderer.reset();
+  departure.reset();
   $('result').hidden = true;
+  resultShare = null;
+  resetShareFeedback();
   $('toast').classList.remove('visible');
+  $('settled-status').textContent = '';
   clearTimeout(toastTimer);
   $('tutorial').classList.remove('hidden');
-  $('order-select').value = String(orderIndex);
-  $('order-subtitle').textContent = game.order.subtitle;
-  const url = new URL(location.href);
-  url.searchParams.set('order', game.order.id);
-  history.replaceState(null, '', url);
   readBest();
   renderChoices();
   updateUI();
 }
 $('restart').addEventListener('click', () => restart());
-$('retry-current').addEventListener('click', () => restart());
-$('next-order').addEventListener('click', () => restart((orderIndex + 1) % ORDERS.length));
-$('order-select').addEventListener('change', (event) => restart(Number(event.target.value)));
-$('order-panel').addEventListener('pointerdown', (event) => event.stopPropagation());
+$('new-run').addEventListener('click', openDispatch);
+$('dispatch-open').addEventListener('pointerdown', (event) => event.stopPropagation());
+$('dispatch-open').addEventListener('click', openDispatch);
+function openDispatch() {
+  if (departure.active || (game.placed > 0 && game.phase !== 'finished')) return;
+  cancelDrag();
+  releaseButtons();
+  dispatch = setupOptions(game);
+  if (resultProgress?.newVehicle) dispatch.vehicle = resultProgress.newVehicle.id;
+  $('dispatch').hidden = false;
+  updateDispatch();
+  updateRotationControl();
+  $('dispatch-close').focus({ preventScroll: true });
+}
+function updateDispatch() {
+  document.querySelectorAll('[data-vehicle]').forEach((b) => {
+    b.setAttribute('aria-pressed', String(b.dataset.vehicle === dispatch.vehicle));
+    const vehicle = VEHICLES.find((v) => v.id === b.dataset.vehicle);
+    const unlocked = canUseVehicle(career.snapshot, vehicle.id);
+    b.classList.toggle('locked', !unlocked);
+    b.querySelector('small').textContent =
+      `${['', '入门', '初阶', '进阶'][vehicle.tier]} · ${vehicle.stageLabel}`;
+    b.querySelector('.vehicle-status').textContent = unlocked
+      ? '已拥有'
+      : `累计 ¥${vehicle.unlockAt} 解锁`;
+    const c = b.querySelector('canvas'),
+      r = c.getBoundingClientRect(),
+      dpr = Math.min(devicePixelRatio || 1, 2);
+    c.width = r.width * dpr;
+    c.height = r.height * dpr;
+    const ctx = c.getContext('2d'),
+      scale = (r.width - 18) / (vehicle.id === 'tricycle' ? 280 : 230);
+    ctx.scale(dpr, dpr);
+    ctx.translate(r.width / 2, r.height * 0.66);
+    ctx.scale(scale, scale);
+    ctx.translate(vehicle.id === 'tricycle' ? -228 : -180, -414);
+    drawVehicle(
+      ctx,
+      VEHICLES.find((v) => v.id === b.dataset.vehicle),
+    );
+  });
+  const goal = careerGoal(career.snapshot);
+  $('dispatch-progress').textContent = goal.vehicle
+    ? `还差 ¥${goal.remaining} · 解锁${goal.vehicle.name}`
+    : `累计 ¥${career.snapshot.total} · 车库 ${VEHICLES.length} / ${VEHICLES.length}`;
+  $('dispatch-meter').value = goal.ratio;
+  $('dispatch-start').disabled = !canUseVehicle(career.snapshot, dispatch.vehicle);
+  $('dispatch-start').textContent = $('dispatch-start').disabled ? '尚未解锁' : '接活开工';
+  const record = readVehicleRecord((key) => localStorage.getItem(key), dispatch);
+  $('dispatch-record').textContent =
+    `累计 ¥${career.snapshot.total} · ${record ? `本车纪录 ¥${record}` : '本车纪录待创造'}`;
+}
+document.querySelectorAll('.vehicle-card').forEach((b) =>
+  b.addEventListener('click', () => {
+    if (!dispatch) return;
+    if (b.dataset.vehicle) dispatch.vehicle = b.dataset.vehicle;
+    updateDispatch();
+  }),
+);
+$('dispatch-close').addEventListener('click', () => {
+  dispatch = null;
+  $('dispatch').hidden = true;
+  lastTime = 0;
+  accumulator = 0;
+  updateRotationControl();
+  (game.phase === 'finished' ? $('new-run') : $('dispatch-open')).focus({ preventScroll: true });
+});
+$('dispatch-start').addEventListener('click', () => {
+  if (dispatch && canUseVehicle(career.snapshot, dispatch.vehicle)) {
+    career.prefer(dispatch);
+    restart(freshSeed(game.seed), { ...dispatch });
+  }
+});
+
+function resetShareFeedback() {
+  $('share-status').hidden = true;
+  $('share-status').textContent = '';
+  $('share-copy').hidden = true;
+  $('share-copy').value = '';
+}
+$('share-result').addEventListener('click', async () => {
+  if (sharing || !resultShare || $('result').hidden) return;
+  const currentResult = resultShare;
+  sharing = true;
+  $('share-result').disabled = true;
+  resetShareFeedback();
+  try {
+    const outcome = await shareResult(currentResult, $('share-copy'));
+    if (currentResult !== resultShare || $('result').hidden) return;
+    if (outcome === 'copied' || outcome === 'manual') {
+      $('share-status').textContent =
+        outcome === 'copied' ? '战绩已复制，可以发给好友。' : '长按下方文案，复制给好友。';
+      $('share-status').hidden = false;
+      if (outcome === 'copied') $('share-result').focus({ preventScroll: true });
+      else $('share-copy').scrollIntoView({ block: 'nearest' });
+    }
+  } finally {
+    sharing = false;
+    $('share-result').disabled = false;
+  }
+});
 
 function handleEvents() {
   const events = game.drainEvents();
   for (const event of events) {
     renderer.effect(event);
+    if (event.type === 'wobble') sound.play('wobble', event.strength, event.heavy);
     if (event.type === 'impact') {
       sound.play('impact', event.speed, event.heavy);
       if (event.speed > 4) navigator.vibrate?.(event.heavy ? 13 : 7);
     }
-    if (event.type === 'drop') sound.play('drop');
+    if (event.type === 'drop') {
+      sound.play('drop');
+      $('settled-status').textContent = '';
+    }
     if (event.type === 'stable') {
-      sound.play('stable');
-      const gain = game.score - lastScore;
-      const filled = game.targetStates.filter((target) => target.filled).length;
-      toast(
-        game.bonus > lastBonus
-          ? `三处都填好了！整单 +¥${game.bonus}`
-          : filled > lastFilled
-            ? `填好一处，${filled} / 3 · 继续拼`
-            : gain > 0
-              ? `稳住了，运费 +¥${gain}`
-              : '稳住了，试试填旁边的空位',
-      );
-      lastBonus = game.bonus;
-      lastFilled = filled;
-      lastScore = game.score;
+      if (event.earned > 0) {
+        sound.play(event.closeCall ? 'rescue' : 'stable');
+        sound.play('cash');
+        if (event.closeCall) navigator.vibrate?.(7);
+      }
+      if (!recordCelebrated && recordProgress(game.score, recordTarget).exceeded) {
+        recordCelebrated = true;
+        toast('超纪录了！收工就能保住');
+        sound.play('record');
+      }
+      $('settled-status').textContent =
+        event.earned > 0 ? `稳住了，运费增加 ${event.earned} 元` : '';
       renderChoices();
     }
     if (event.type === 'lost') {
       sound.play('lost');
-      toast(
-        event.reason === 'size'
-          ? `箱子超出装车框，退件 −¥${event.parcel.shape.value}`
-          : `掉了一件，损失 ¥${event.parcel.shape.value}`,
-        true,
-      );
-      lastBonus = game.bonus;
-      lastFilled = game.targetStates.filter((target) => target.filled).length;
-      lastScore = game.score;
+      toast(`掉了一件，损失 ¥${event.parcel.shape.value}`, true);
       selected = null;
       activePointer = null;
       gestureStart = null;
@@ -378,7 +596,9 @@ function handleEvents() {
 function animate(now) {
   const dt = lastTime ? Math.min((now - lastTime) / 1000, 0.065) : 0;
   lastTime = now;
-  if (!suspended) {
+  if (!suspended && !dispatch) {
+    if (departure.advance(dt)) revealResult();
+    if (resultProgress && !$('result').hidden) updateReceiptProgress(dt);
     accumulator += dt * 1000;
     while (accumulator >= STEP) {
       game.step(STEP);
@@ -389,51 +609,42 @@ function animate(now) {
       shownPhase = game.phase;
       updateUI();
     }
-    const moving = game.cargo.reduce(
-      (max, p) => Math.max(max, p.body.speed * 1.5 + p.body.angularSpeed * 60),
-      0,
-    );
-    $('balance-fill').style.width = `${Math.max(8, 100 - moving * 16)}%`;
-    $('balance-fill').style.background = moving > 1.7 ? '#c48950' : '#739377';
-    $('balance').textContent =
-      game.phase === 'settling'
-        ? moving > 1.7
-          ? '晃起来了…'
-          : '快稳住了，再等一下'
-        : game.phase === 'closing'
-          ? '清点运费中…'
-          : game.cargo.length
-            ? game.bonus
-              ? '整单已完成，可以收工，也能继续加货'
-              : '填亮三个标记，拿到整单奖励'
-            : game.order.subtitle;
-    renderer.render(dt, now / 1000);
+    renderer.render(dt, now / 1000, departure.progress);
+    updateRotationControl();
   }
   requestAnimationFrame(animate);
 }
 function suspendIfNeeded() {
+  releaseButtons();
   suspended =
     document.hidden || matchMedia('(orientation:landscape) and (max-height:600px)').matches;
   cancelDrag();
   accumulator = 0;
   lastTime = 0;
+  if (suspended) sound.pause();
+  else {
+    sound.resume();
+    career.flush();
+  }
 }
 document.addEventListener('visibilitychange', suspendIfNeeded);
 window.addEventListener('blur', () => {
+  suspended = true;
+  sound.pause();
+  releaseButtons();
   cancelDrag();
   accumulator = 0;
   lastTime = 0;
 });
+window.addEventListener('focus', suspendIfNeeded);
 window.addEventListener('resize', () => {
   suspendIfNeeded();
-  document.querySelectorAll('.choice').forEach((b) =>
-    drawChoice(
-      b.querySelector('canvas'),
-      SHAPES.find((s) => s.id === b.dataset.shape),
-    ),
-  );
+  layoutChoices();
+  if (dispatch) updateDispatch();
 });
 renderChoices();
 updateUI();
 suspendIfNeeded();
+$('app').classList.remove('loading');
+$('app').setAttribute('aria-busy', 'false');
 requestAnimationFrame(animate);

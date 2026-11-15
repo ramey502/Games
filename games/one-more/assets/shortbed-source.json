@@ -1,0 +1,22 @@
+{
+  "tool": "image_gen built-in",
+  "id": "shortbed",
+  "prompt": "Use case: stylized-concept. Asset type: transparent 2D vehicle sprite for the same glossy cartoon mobile warehouse stacking game as the supplied reference. Reference is STYLE ONLY, not proportions. Create a NEW very compact short-deck powered warehouse platform cart in exact orthographic SIDE ELEVATION. A SHORT, stout cargo platform, overall silhouette aspect ratio roughly 1.8:1; not the long reference. Perfectly horizontal unbroken cargo deck across 90% of total image width. No cargo, no driver. Warm golden-orange flat loading surface with thick polished rim. Distinctive dark aubergine-purple painted metal chassis, brass rivets, cream glossy highlights, small coral grip on a low tow handle at the far LEFT. Two chunky dark rubber wheels in side elevation under the platform, brass hubs; wheels at x25% and x75%. The flat loading floor at around y22% of entire silhouette; main body and wheels below it. Above the deck must be completely transparent apart from the small handle at far left outside loading area. No rails or walls across the deck, no cabin, no windshield, no tall objects. Thick chocolate outlines, tactile hand-painted polished metal, subtle wear, consistent premium illustration quality with reference. Keep whole silhouette in frame with small transparent margins. No lettering, no prices, no symbols, no scenery, no ground plane or cast shadow. Genuine transparent background.",
+  "reference": "minigame/assets/wide-cart.png",
+  "source": "/Users/gaoshuai/.codex/generated_images/01a1defe-8602-79f2-a132-f7297e9516a9/exec-217d5075-7acf-472d-9fd8-00f3fb8b8e4b.png",
+  "crop": {
+    "left": 48,
+    "top": 223,
+    "width": 1579,
+    "height": 653
+  },
+  "width": 640,
+  "bytes": 52954,
+  "output": "shortbed",
+  "localSource": "assets/source/shortbed.png",
+  "deck": {
+    "left": 0.0652,
+    "width": 0.928,
+    "top": 0.25
+  }
+}

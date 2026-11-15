@@ -1,0 +1,29 @@
+{
+  "description": "再装一件 · 手机竖屏自由堆叠小游戏",
+  "miniprogramRoot": "build/wechatgame/",
+  "srcMiniprogramRoot": "build/wechatgame/",
+  "projectname": "one-more-parcel",
+  "setting": {
+    "es6": false,
+    "postcss": true,
+    "minified": true,
+    "uglifyFileName": false,
+    "enhance": false,
+    "packNpmRelationList": [],
+    "babelSetting": {
+      "ignore": [],
+      "disablePlugins": [],
+      "outputPath": ""
+    },
+    "useCompilerPlugins": false
+  },
+  "compileType": "game",
+  "simulatorPluginLibVersion": {},
+  "packOptions": {
+    "ignore": [],
+    "include": []
+  },
+  "isGameTourist": false,
+  "appid": "wx6eb6655946c6e8c4",
+  "editorSetting": {}
+}

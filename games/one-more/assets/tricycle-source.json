@@ -1,0 +1,16 @@
+{
+  "tool": "image_gen built-in",
+  "id": "tricycle",
+  "prompt": "Use case: stylized-concept. Asset type: transparent 2D cargo-tricycle vehicle sprite for a premium cartoon mobile stacking game. Create one charming small pedal CARGO TRICYCLE, perfectly ORTHOGRAPHIC SIDE elevation facing RIGHT, entirely isolated on transparent background. Overall wide low silhouette aspect ratio approximately 2.8:1. Rear cargo platform occupies LEFT 65% of total width, driver's saddle and curved handlebar at RIGHT, front wheel at far right. Two large wheels visible in exact side elevation: a rear cargo wheel on left and front bicycle wheel on right (the third far wheel is hidden in this side view). Cargo platform must have a PERFECTLY FLAT horizontal load floor at around y52% of the whole silhouette. Its left and right ends each have a SHORT upright guard rail, about 14% of whole image height, creating an open shallow U-shaped bed. Crucially the loading space between these two low end posts above the deck is fully TRANSPARENT; NO broad side wall covering that empty interior, no rear vertical tall rail. Main body panel and decorative side trim are BELOW the floor. Warm sunshine yellow cargo deck and low end guards, glossy jade-teal frame and mudguards, coral red saddle and grips, dark rubber chunky tires and brass golden hubs. Thick dark-chocolate cartoon outlines, cream glossy highlights, painted texture and tiny wear marks, visually matching a bright cartoon warehouse game. Charming and tactile, no perspective convergence, no cargo, no driver or other characters, no text, no letters, no background, no ground plane, no cast shadow. Whole silhouette fully visible with small transparent margin.",
+  "source": "/Users/gaoshuai/.codex/generated_images/01a1ba6b-52d6-7812-87fb-aec16c111362/exec-4dc808f2-13f2-41e9-9958-284fbde05e1b.png",
+  "crop": {
+    "left": 11,
+    "top": 9,
+    "width": 2079,
+    "height": 740
+  },
+  "width": 800,
+  "bytes": 69786,
+  "output": "tricycle",
+  "localSource": "assets/source/tricycle.png"
+}

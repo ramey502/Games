@@ -1,0 +1,104 @@
+{
+  "tool": "image_gen built-in",
+  "assets": [
+    {
+      "id": "stool",
+      "transparent": true,
+      "prompt": "Use case: stylized-concept. Asset type: transparent 2D physics-game cargo sprite. One short golden honey-wood market stool, orthographic FRONT elevation, no perspective, no background, no floor, no cast shadow. Friendly premium cartoon mobile game style, thick dark chocolate contour, buttery painted highlights, wood grain, orange warm edges, consistent with glossy cartoon warehouse parcels. Overall outline aspect ratio 98:64. Broad straight horizontal seat spanning full width, seat top flat, seat thickness 12/64 of height. Exactly two sturdy straight vertical legs visible at x about 13% and 87%, width 12% each, from underside of seat all the way to bottom. LARGE EMPTY TRANSPARENT SPACE between legs. No crossbar, no third leg, no text, no labels, no extra objects. Symmetrical silhouette, flat feet. Fill canvas with whole stool and small transparent margin. The open under-seat space is playable collision geometry.",
+      "source": "/Users/gaoshuai/.codex/generated_images/01a1ba6b-52d6-7812-87fb-aec16c111362/exec-d5f3aeba-b511-4317-bdec-4833e29881b0.png",
+      "crop": {
+        "left": 17,
+        "top": 61,
+        "width": 1518,
+        "height": 923
+      },
+      "output": "cargo-stool",
+      "width": 384,
+      "bytes": 28749
+    },
+    {
+      "id": "pot",
+      "transparent": true,
+      "prompt": "Use case: stylized-concept. Asset type: transparent 2D physics-game cargo sprite. One solid terracotta planter filled flush with dark soil, NO plants or leaves. Orthographic FRONT elevation, minimal top surface. Compact orange terracotta pot, broad flat dark soil top, broad rolled rim in upper 15%, narrowing straight sides to a narrow flat bottom. Overall outline ratio 62:66, top width100%, bottom width60%. Premium cartoon mobile-game illustration: thick dark chocolate contour, glossy cream glints, orange red baked clay texture, a small embossed decorative diamond. Full object with small transparent margin. No background, ground shadow, text, logo, handles, other objects. Clear trapezoid outline, solid body.",
+      "source": "/Users/gaoshuai/.codex/generated_images/01a1ba6b-52d6-7812-87fb-aec16c111362/exec-85612d97-28b1-4ba4-b6c7-d4dd4b6b6f1a.png",
+      "crop": {
+        "left": 59,
+        "top": 101,
+        "width": 1161,
+        "height": 1022
+      },
+      "output": "cargo-pot",
+      "width": 384,
+      "bytes": 65968
+    },
+    {
+      "id": "basket",
+      "transparent": true,
+      "prompt": "Use case: stylized-concept. Asset type: transparent 2D physics-game cargo sprite. One teal plastic market storage crate viewed perfectly orthographic FRONT, outline ratio94:52, flat broad upper rim, almost rectangular body with bottom 90% of top width, flat bottom. NO carrying handle extending above it. Recessed horizontal finger slots, ribs and tiny rivets, dark teal recesses but solid material behind slots. Premium bright cartoon game illustration, thick dark chocolate contour, saturated mint turquoise body, pale ivory shiny painted highlights, slightly used edges. Full isolated object centered with small transparent margin. NO background, floor, ground shadow, text, logos or other objects.",
+      "source": "/Users/gaoshuai/.codex/generated_images/01a1ba6b-52d6-7812-87fb-aec16c111362/exec-82b87856-3135-4e9e-a675-ada495edaa14.png",
+      "crop": {
+        "left": 11,
+        "top": 102,
+        "width": 1664,
+        "height": 770
+      },
+      "output": "cargo-basket",
+      "width": 384,
+      "bytes": 30762
+    },
+    {
+      "id": "fridge",
+      "transparent": true,
+      "prompt": "Use case: stylized-concept. Asset type: transparent 2D physics-game cargo sprite. One tiny retro mini refrigerator, straight orthographic FRONT elevation, exactly rectangular silhouette ratio54:100 with gently rounded corners. Coral cherry red glossy enamel, cream door trim, small chrome vertical recessed handle on right, subtle horizontal freezer seam near upper quarter, little scuffs. Premium cartoon casual mobile game, dark brown thick outline and buttery highlights, consistent with bright cartoon parcel game. Flat top and flat base suitable for stacking, no sticking-out feet, no perspective side panel. Full isolated object with small transparent margin. No background, floor, ground shadow, text, letters, logo, other objects.",
+      "source": "/Users/gaoshuai/.codex/generated_images/01a1ba6b-52d6-7812-87fb-aec16c111362/exec-ee1a05ad-5023-4cb1-b25c-1de517a00bb2.png",
+      "crop": {
+        "left": 91,
+        "top": 94,
+        "width": 738,
+        "height": 1541
+      },
+      "output": "cargo-fridge",
+      "width": 250,
+      "bytes": 50394
+    },
+    {
+      "id": "gramophone",
+      "transparent": true,
+      "prompt": "Use case: stylized-concept. Asset type: transparent 2D physics-game cargo sprite: an irresistible antique gramophone. Orthographic FRONT-SIDE elevation in a single flat 2D plane, overall ratio102:98. A wide flat mahogany box base at bottom occupying 88% width and25% height, its left edge at7%. Above it a slim curved brass neck left of center rises to a huge shiny gold horn which opens toward upper RIGHT. Horn wide mouth occupies upper-right area, flared horn body stretches from left-center to top-right. Negative spaces between horn, neck and base must be fully TRANSPARENT. Warm golden brass, ruby wood box base, brass corner fittings, thick dark chocolate outline, premium glossy cartoon mobile game paint texture. No crank protruding out of base, no separate objects, no music notes, no price labels, no text, no background, floor or shadow. Whole object with small transparent margin. Distinct visible horn silhouette, flat stable base.",
+      "source": "/Users/gaoshuai/.codex/generated_images/01a1ba6b-52d6-7812-87fb-aec16c111362/exec-697d1f24-445e-464b-b172-5d5647f848a0.png",
+      "crop": {
+        "left": 44,
+        "top": 15,
+        "width": 1208,
+        "height": 1201
+      },
+      "output": "cargo-gramophone",
+      "width": 400,
+      "bytes": 58378
+    },
+    {
+      "id": "wide-cart",
+      "transparent": true,
+      "prompt": "Use case: stylized-concept. Asset type: transparent 2D platform vehicle sprite for the mobile game 再装一件. One broad sturdy wooden market handcart, perfectly ORTHOGRAPHIC SIDE elevation with no perspective. Golden honey wood platform edged with teal painted metal and golden bolts, two chunky dark rubber wheels with warm brass hubs, a small curved teal upright push handle only at far LEFT with red grip. Premium glossy cartoon game style, thick dark brown outline, creamy highlights, wood grain and worn metal. Very WIDE low platform: usable flat straight deck spans x8% to96% of full image, located exactly at y60% of image. Total object width:height approx 2.7:1. Platform unobstructed, no side rails, no cargo. Two wheels only under platform. Handle terminates above LEFT end, no long pulling pole. Whole silhouette isolated on transparent background, no ground shadow, no floor, no text, no logos. The deck must be a flat horizontal support for stacked goods.",
+      "source": "/Users/gaoshuai/.codex/generated_images/01a1ba6b-52d6-7812-87fb-aec16c111362/exec-e2d4dab0-2d38-43ef-a6c6-44ecf348856e.png",
+      "crop": {
+        "left": 13,
+        "top": 103,
+        "width": 2026,
+        "height": 644
+      },
+      "output": "wide-cart",
+      "width": 720,
+      "bytes": 34438
+    },
+    {
+      "id": "night-market",
+      "transparent": false,
+      "prompt": "Use case: stylized-concept. Asset type: portrait 2D mobile-game background 9:16, no user interface. A cheerful Chinese night market just after the stalls close, premium colorful cartoon casual game with hand-painted textured surfaces, rich saturated but readable dusk blue and warm amber palette, matching glossy orange parcels and blue cartoon trolley. Big clean open central plaza for stacking physics goods: middle 65% of width mostly empty throughout. Lower 45% is warm paved ground with mild soft texture, NO obstacles or people in foreground. Small folded stall awnings and glowing red lanterns only toward distant left and far right edges, a cozy food stall on far right background, blank unlettered shop boards. Top half generous softly glowing blue-purple evening sky with faint clouds, string of very small warm lights near perimeter only. Low distant horizon at55% image height. Rich colorful game art, cozy and lively, readable uncluttered center. NO trolley, cargo, boxes in foreground, buttons, UI, text, readable lettering, watermarks or characters.",
+      "source": "/Users/gaoshuai/.codex/generated_images/01a1ba6b-52d6-7812-87fb-aec16c111362/exec-936bbf54-a1bc-4c38-ae08-8ca794d032cd.png",
+      "output": "night-market",
+      "width": 640,
+      "bytes": 241921
+    }
+  ]
+}

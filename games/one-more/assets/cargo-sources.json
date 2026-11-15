@@ -1,0 +1,38 @@
+{
+  "foam": {
+    "source": "exec-f7d22f04-557e-46ed-b42c-0d780453dff6.png",
+    "bounds": {
+      "left": 18,
+      "top": 255,
+      "width": 1218,
+      "height": 746
+    },
+    "ratio": 1.6327077747989276,
+    "width": 512,
+    "bytes": 97354
+  },
+  "toolbox": {
+    "source": "exec-6bb7cd7c-0010-465a-b88d-4c381cccc558.png",
+    "bounds": {
+      "left": 19,
+      "top": 229,
+      "width": 1215,
+      "height": 802
+    },
+    "ratio": 1.5149625935162094,
+    "width": 384,
+    "bytes": 55670
+  },
+  "ballast": {
+    "source": "exec-405d6e38-0649-4792-8292-bb3ba281bdff.png",
+    "bounds": {
+      "left": 19,
+      "top": 57,
+      "width": 2135,
+      "height": 601
+    },
+    "ratio": 3.552412645590682,
+    "width": 640,
+    "bytes": 68966
+  }
+}

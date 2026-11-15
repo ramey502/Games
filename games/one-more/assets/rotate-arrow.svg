@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
+  <defs>
+    <linearGradient id="arrow-shade" x1="10" y1="8" x2="38" y2="40" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#844529" />
+      <stop offset="1" stop-color="#54262b" />
+    </linearGradient>
+    <path
+      id="arrow-half"
+      d="M8.2 21.5C9.5 13.3 16.5 7.5 24.7 8C29.3 8.3 33.5 10.5 36.3 14L40.5 9.8V23H27.3L31.3 19C29.5 16.9 26.8 15.6 24 15.5C19.6 15.2 15.8 18 14.8 22.2Z"
+    />
+  </defs>
+  <g
+    fill="url(#arrow-shade)"
+    stroke="#fff3c0"
+    stroke-width="2.4"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  >
+    <use href="#arrow-half" />
+    <use href="#arrow-half" transform="rotate(180 24 24)" />
+  </g>
+</svg>

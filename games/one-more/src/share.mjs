@@ -1,0 +1,43 @@
+export function resultShareData({ score, delivered }) {
+  return {
+    title: '再装一件 · 好友挑战',
+    text:
+      score > 0
+        ? `我在《再装一件》稳稳送达 ${delivered} 件，赚到 ¥${score} 运费！你能再多装一件吗？`
+        : '我在《再装一件》等你来挑战：选箱、旋转、往上叠，你能稳稳装下几件？',
+  };
+}
+
+// The LAN build shares a result, not a public game link or a WeChat mini-game card.
+export async function shareResult(data, fallbackField) {
+  if (typeof navigator.share === 'function') {
+    try {
+      await navigator.share(data);
+      return 'opened';
+    } catch (error) {
+      if (error.name === 'AbortError') return 'cancelled';
+    }
+  }
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(data.text);
+      return 'copied';
+    }
+  } catch {
+    // HTTP previews and denied clipboard permission use a selectable text field.
+  }
+  fallbackField.hidden = false;
+  fallbackField.value = data.text;
+  fallbackField.focus({ preventScroll: true });
+  fallbackField.select();
+  fallbackField.setSelectionRange(0, data.text.length);
+  try {
+    if (document.execCommand('copy')) {
+      fallbackField.hidden = true;
+      return 'copied';
+    }
+  } catch {
+    // Leave the text selected so the user can copy it manually.
+  }
+  return 'manual';
+}

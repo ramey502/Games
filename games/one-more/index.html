@@ -6,77 +6,77 @@
       name="viewport"
       content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#f4efe5" />
+    <meta name="theme-color" content="#28a9ef" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <title>再装一件 · 今日搬运营业中</title>
+    <title>再装一件 · 自由装车</title>
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="preload" as="image" href="./assets/yard.webp" />
+    <link rel="preload" as="image" href="./assets/parcels.webp" />
+    <link rel="preload" as="image" href="./assets/interface.webp" />
+    <link rel="preload" as="image" href="./assets/rotate-base-v3.webp" />
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
-    <main id="app">
+    <main id="app" class="loading" aria-busy="true">
       <header class="masthead">
-        <div>
-          <p class="eyebrow"><i></i> 今日搬运 · 营业中</p>
-          <h1>再装一件<span>！</span></h1>
+        <h1 class="game-logo"><span class="sr-only">再装一件</span></h1>
+        <div class="header-tools">
+          <button id="sound" class="icon-button" aria-label="关闭声音" aria-pressed="true">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              aria-hidden="true"
+            >
+              <path d="M11 5 6 9H3v6h3l5 4V5Z" />
+              <path class="sound-waves" d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" />
+            </svg>
+          </button>
+          <span class="load">已装 <b id="loaded">0</b><small> 件</small></span>
         </div>
-        <button id="sound" class="icon-button" aria-label="关闭声音" aria-pressed="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-            <path d="M11 5 6 9H3v6h3l5 4V5Z" />
-            <path class="sound-waves" d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" />
-          </svg>
-        </button>
-      </header>
-      <section class="dashboard" aria-label="本车状态">
-        <div class="earnings">
-          <span>本车运费</span><strong><small>¥</small><b id="score">0</b></strong>
-        </div>
-        <div class="load">
-          <span>已装车</span><strong><b id="loaded">0</b><small> / 12</small></strong>
+        <div class="earnings" aria-label="本车运费">
+          <i class="coin" aria-hidden="true"></i
+          ><strong><small>¥</small><b id="score">0</b></strong>
         </div>
         <div class="mistakes">
-          <span>失误 <b id="lost-count">0</b>/3</span>
-          <div id="lives" aria-label="还可失误3次"><i></i><i></i><i></i></div>
+          <span class="sr-only">掉落 <b id="lost-count">0</b>/3</span>
+          <div id="lives" aria-label="还可掉落3件"><i></i><i></i><i></i></div>
         </div>
-      </section>
+      </header>
       <section id="stage" aria-label="装货区，将选好的箱子拖到推车上方，松手放下">
+        <button id="dispatch-open">我的车库</button>
+        <div id="career-goal">
+          <span id="career-caption"></span
+          ><progress id="career-meter" max="1" value="0" aria-label="新车解锁进度"></progress>
+        </div>
         <canvas id="world" aria-hidden="true"></canvas>
-        <div id="order-panel">
-          <div class="order-topline">
-            <select id="order-select" aria-label="切换装车订单，会重新开工"></select
-            ><button id="retry-current">↻ 重摆</button>
-          </div>
-          <div class="order-meta">
-            <span id="order-subtitle"></span><span id="record">本单最高 ¥0</span>
-          </div>
-          <div class="order-checks">
-            <div id="order-progress"></div>
-            <strong id="order-bonus"></strong>
-          </div>
+
+        <div class="stage-caption">
+          <span id="record">个人纪录 · 待创造</span><span id="record-progress"></span>
         </div>
         <div id="toast" role="status" aria-live="polite"></div>
+        <div id="settled-status" class="sr-only" role="status" aria-live="polite"></div>
         <div id="tutorial">
-          <span class="gesture">↔</span><strong>填亮三个标记，整单多赚一笔</strong
-          ><small>拖动放箱 · 点旋转换个摆法 · 红色表示放不下</small>
-        </div>
-        <div class="stage-footer">
-          <span id="balance">空车到位，开工吧</span
-          ><span class="balance-track"><i id="balance-fill"></i></span>
+          <strong>再装一件？</strong>
+          <small>拖一个箱子上来，松手放下</small>
+          <span class="gesture" aria-hidden="true">↓</span>
         </div>
       </section>
-      <section id="workbench">
-        <div class="choice-heading">
-          <strong id="choice-title">这次，装哪件？</strong><span id="turn">01 / 12</span>
-        </div>
+      <section id="workbench" aria-label="选箱与操作">
+        <span id="turn" aria-label="第1次选择">第 1 件</span>
         <div id="choices" aria-label="选择一个箱子"></div>
-        <div class="next-line">
-          <span>下件到货</span><strong id="next-pair"></strong
-          ><span id="risk-hint">未选的留到下一单</span>
-        </div>
         <div class="actions">
-          <button id="rotate" disabled><span>↻</span> 旋转 90°</button
-          ><button id="checkout" disabled>
-            <span>收工</span><strong>¥0 <i>↗</i></strong>
+          <button id="rotate" aria-label="将选中的箱子旋转90度" disabled>
+            <img
+              class="rotate-symbol"
+              src="./assets/rotate-arrow.svg"
+              alt=""
+              aria-hidden="true"
+              draggable="false"
+            />
           </button>
+          <button id="checkout" disabled><span>收工</span><strong>¥0</strong></button>
         </div>
       </section>
       <div
@@ -88,7 +88,8 @@
         hidden
       >
         <section class="receipt" aria-labelledby="result-title">
-          <p class="eyebrow">巷口搬运站 · 今日小票</p>
+          <div class="receipt-coin" aria-hidden="true"></div>
+          <p class="eyebrow">搬运站 · 今日战绩</p>
           <div id="result-stamp">稳稳到手</div>
           <h2 id="result-title">今天就到这儿</h2>
           <p id="result-subtitle">知道什么时候收工，也是本事。</p>
@@ -96,18 +97,92 @@
             <span>本车实收</span><strong>¥<b id="result-score">0</b></strong>
           </div>
           <div class="receipt-line"><span>送达箱子</span><strong id="result-cargo"></strong></div>
-          <div class="receipt-line"><span>箱子运费</span><strong id="result-base"></strong></div>
-          <div class="receipt-line"><span>整单奖励</span><strong id="result-bonus"></strong></div>
-          <div class="receipt-line"><span>掉落 / 退件</span><strong id="result-loss"></strong></div>
-          <div class="receipt-line"><span>最高运费</span><strong id="result-record"></strong></div>
-          <div class="receipt-message" id="result-message">下一车，还能再装一件。</div>
-          <button id="restart">同单换个摆法 <span>↻</span></button>
-          <button id="next-order">试试下一单 <span>↗</span></button>
+          <div class="receipt-line"><span>掉落损失</span><strong id="result-loss"></strong></div>
+          <div class="receipt-line"><span>累计运费</span><strong id="result-record"></strong></div>
+          <div class="receipt-message">
+            <span id="result-message"></span
+            ><progress id="result-meter" max="1" value="0" aria-label="新车解锁进度"></progress
+            ><small id="result-save" hidden>进度暂存本次游戏</small>
+          </div>
+          <button id="restart" aria-label="这车重试，沿用同一组候选箱子">这车重试</button>
+          <div class="result-secondary">
+            <button id="new-run" class="secondary-result">换车接活</button>
+            <button id="share-result" class="secondary-result">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <path
+                  d="m14 4 7 6-7 6v-4c-5 0-8 2-11 6 0-7 4-10 11-10V4Z"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              <span>喊好友挑战</span>
+            </button>
+          </div>
+          <p id="share-status" role="status" aria-live="polite" hidden></p>
+          <textarea
+            id="share-copy"
+            aria-label="可复制的挑战文案"
+            rows="3"
+            readonly
+            hidden
+          ></textarea>
+        </section>
+      </div>
+      <div
+        id="dispatch"
+        class="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dispatch-title"
+        hidden
+      >
+        <section class="dispatch-panel">
+          <h2 id="dispatch-title">我的车库</h2>
+          <button id="dispatch-close" aria-label="返回当前游戏">×</button>
+          <div class="dispatch-grid vehicle-grid">
+            <button class="vehicle-card" data-vehicle="trolley">
+              <canvas aria-hidden="true"></canvas
+              ><span class="vehicle-info"
+                ><b>经典推车</b><small>熟悉的窄车板</small><span class="vehicle-status"></span
+              ></span>
+            </button>
+            <button class="vehicle-card" data-vehicle="flatbed">
+              <canvas aria-hidden="true"></canvas
+              ><span class="vehicle-info"
+                ><b>宽板车</b><small>宽车板</small><span class="vehicle-status"></span
+              ></span>
+            </button>
+            <button class="vehicle-card" data-vehicle="tricycle">
+              <canvas aria-hidden="true"></canvas
+              ><span class="vehicle-info"
+                ><b>小三轮</b><small>累计 ¥300</small><span class="vehicle-status"></span
+              ></span>
+            </button>
+            <button class="vehicle-card" data-vehicle="shortbed">
+              <canvas aria-hidden="true"></canvas
+              ><span class="vehicle-info"
+                ><b>短货台搬运车</b><small>进阶 · 重量重心</small
+                ><span class="vehicle-status"></span
+              ></span>
+            </button>
+          </div>
+          <p id="dispatch-progress"></p>
+          <progress id="dispatch-meter" max="1" value="0" aria-label="新车解锁进度"></progress>
+          <p id="dispatch-record"></p>
+          <button id="dispatch-start">接活开工</button>
         </section>
       </div>
       <div id="rotate-phone">
         <span>↻</span><strong>竖起手机，开始装车</strong>
         <p>一只手，也能稳稳当当。</p>
+      </div>
+      <div id="loading" role="status">
+        <span class="loading-box">▣</span><strong>正在把推车搬过来…</strong>
       </div>
       <div id="load-error" hidden>装货站还没准备好，请刷新页面重试。</div>
     </main>

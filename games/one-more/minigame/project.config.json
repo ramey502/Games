@@ -1,0 +1,14 @@
+{
+  "description": "再装一件 · 手机竖屏自由堆叠小游戏",
+  "compileType": "game",
+  "appid": "wx6eb6655946c6e8c4",
+  "projectname": "one-more-parcel",
+  "libVersion": "latest",
+  "setting": {
+    "es6": false,
+    "minified": false,
+    "urlCheck": true,
+    "useIsolateContext": true,
+    "useCompilerModule": true
+  }
+}

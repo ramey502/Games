@@ -13,13 +13,14 @@ const mime = {
   '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml',
+  '.webp': 'image/webp',
 };
 createServer(async (request, response) => {
   try {
     const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
     const requested = pathname === '/' ? '/index.html' : pathname;
     if (
-      !/^\/(?:index\.html$|style\.css$|icon\.svg$|src\/|node_modules\/matter-js\/build\/matter\.min\.js$)/.test(
+      !/^\/(?:index\.html$|style\.css$|icon\.svg$|src\/|assets\/|node_modules\/matter-js\/build\/matter\.min\.js$)/.test(
         requested,
       )
     )
