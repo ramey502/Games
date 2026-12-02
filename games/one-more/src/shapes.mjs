@@ -266,6 +266,20 @@ export const openingPair = (seed, tier = 1) =>
         ['long', 'flat'],
       ])[seed % OPENING_VARIANTS].map((id) => byId.get(id));
 
+// Pair physical roles, rather than presenting two near-equivalent silhouettes.
+export const freightRole = (shape) =>
+  ({
+    square: 'compact',
+    small: 'compact',
+    flat: 'span',
+    long: 'span',
+    tall: 'upright',
+    foam: 'bulky-light',
+    heavy: 'dense',
+    toolbox: 'dense',
+    ballast: 'offset',
+  })[shape.id] || shape.id;
+
 export function localPolygons(shape) {
   return (
     shape.geometry || [

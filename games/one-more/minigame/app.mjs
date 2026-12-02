@@ -1,3 +1,10 @@
+import {
+  rotationHelp,
+  ROTATION_HELP_KEY,
+  emptyPlayfield,
+  isRotationTap,
+} from '../src/interaction.mjs';
+import { GAME_NAME } from '../src/brand.mjs';
 import Matter from 'matter-js';
 import { createGame } from '../src/physics.mjs';
 import { createRenderer } from '../src/art.mjs';
@@ -19,8 +26,8 @@ export function sharePayload(result, imageUrl) {
   const data = {
     title:
       score > 0
-        ? `${result?.routeLabel ? result.routeLabel + '：' : ''}我装了${delivered}件，运费¥${score}！你能再多装一件吗？`
-        : '再装一件：你能稳稳装下几件？',
+        ? `《${GAME_NAME}》${result?.routeLabel ? result.routeLabel + '：' : ''}我装了${delivered}件，运费¥${score}！你能再多装一件吗？`
+        : `${GAME_NAME}：你能稳稳装下几件？`,
     query: `from=result&score=${score}&delivered=${delivered}`,
   };
   if (imageUrl) data.imageUrl = imageUrl;
@@ -51,6 +58,11 @@ export class NativeGame {
     this.runId = newRunId();
     this.game = createGame(Matter, seed, this.career.snapshot.preferred);
     this.dispatch = null;
+    this.rotationHelp = rotationHelp({
+      read: () => this.wx.getStorageSync(ROTATION_HELP_KEY),
+      write: (value) => this.wx.setStorageSync(ROTATION_HELP_KEY, value),
+    });
+    this.offerArrival = 0;
     this.selected = null;
     this.activePointer = null;
     this.gesture = null;
@@ -109,17 +121,6 @@ export class NativeGame {
   isPressed(key) {
     return [...this.pressed.values()].some((p) => p.key === key);
   }
-  get rotationControl() {
-    if (
-      this.paused ||
-      this.dispatch ||
-      this.result ||
-      !this.selected ||
-      this.game.phase !== 'ready'
-    )
-      return null;
-    return this.layout.rotate;
-  }
   notify(message, warn = false) {
     this.toast = { message, warn, until: this.time + 1.8 };
   }
@@ -160,6 +161,8 @@ export class NativeGame {
         angle: 0,
         visualAngle: 0,
         dragging: false,
+        age: 0,
+        rotationHint: this.rotationHelp.needed,
       };
       this.sound.play('select');
     }
@@ -176,7 +179,10 @@ export class NativeGame {
     s.x = pos.x;
     s.y = pos.y;
     if (s.dragging && this.gesture?.point) this.updateDrag(this.gesture.point);
+    this.rotationHelp.learn();
+    this.selected.rotationHint = false;
     this.sound.play('rotate');
+    this.platform.vibrate(false);
   }
   cancelDrag() {
     this.activePointer = null;
@@ -188,7 +194,7 @@ export class NativeGame {
     const x = point.clientX,
       y = point.clientY;
     if (Math.hypot(x - this.gesture.x, y - this.gesture.y) > 7) this.gesture.moved = true;
-    if (!contains(this.layout.stage, x, y)) return;
+    if (!this.gesture.moved || !contains(this.layout.stage, x, y)) return;
     this.gesture.point = { identifier: point.identifier, clientX: x, clientY: y };
     const p = this.renderer.worldPoint(x, y),
       top = this.renderer.worldPoint(x, this.layout.stage.y + 49).y,
@@ -228,7 +234,6 @@ export class NativeGame {
       if (contains(l.share, x, y)) return 'share';
       return null;
     }
-    if (contains(l.rotate, x, y)) return 'rotate';
     if (this.game.placed === 0 && contains(l.dispatchOpen, x, y)) return 'dispatchOpen';
     for (const key of ['sound', 'checkout']) if (contains(l[key], x, y)) return key;
     return null;
@@ -236,7 +241,6 @@ export class NativeGame {
   enabled(key) {
     if (key === 'dispatchStart')
       return !!this.dispatch && canUseVehicle(this.career.snapshot, this.dispatch.vehicle);
-    if (key === 'rotate') return this.game.phase === 'ready' && !!this.selected;
     if (key === 'checkout')
       return this.game.phase === 'ready' && this.game.placed > 0 && this.activePointer === null;
     return true;
@@ -251,7 +255,6 @@ export class NativeGame {
         if (this.enabled(key)) {
           this.sound.unlock();
           this.pressed.set(p.identifier, { key });
-          if (key === 'rotate') this.rotate();
         }
         continue;
       }
@@ -267,7 +270,7 @@ export class NativeGame {
         this.sound.unlock();
         this.select(this.game.offers[offer]);
         this.activePointer = p.identifier;
-        this.gesture = { x, y, fromCard: true, moved: false };
+        this.gesture = { x, y, fromCard: true, moved: false, started: this.time };
       } else if (contains(this.layout.stage, x, y)) {
         this.sound.unlock();
         if (!this.selected) {
@@ -275,8 +278,16 @@ export class NativeGame {
           continue;
         }
         this.activePointer = p.identifier;
-        this.gesture = { x, y, fromCard: false, moved: false };
-        this.updateDrag(p);
+        this.gesture = {
+          x,
+          y,
+          fromCard: false,
+          moved: false,
+          started: this.time,
+          blank:
+            y > this.layout.stage.y + 65 &&
+            emptyPlayfield(Matter, this.game, this.selected, this.renderer.worldPoint(x, y)),
+        };
       }
     }
   }
@@ -309,11 +320,15 @@ export class NativeGame {
       if (p.identifier !== this.activePointer) continue;
       this.updateDrag(p);
       const drop =
-        this.selected &&
-        contains(this.layout.stage, p.clientX, p.clientY) &&
-        (!this.gesture.fromCard || this.gesture.moved);
+        this.selected && contains(this.layout.stage, p.clientX, p.clientY) && this.gesture.moved;
+      const turn =
+        contains(this.layout.stage, p.clientX, p.clientY) && isRotationTap(this.gesture, this.time);
       this.activePointer = null;
       this.gesture = null;
+      if (turn) {
+        this.rotate();
+        this.renderer.effect({ type: 'turn', ...this.renderer.worldPoint(p.clientX, p.clientY) });
+      }
       if (drop) {
         const s = this.selected;
         if (this.game.drop(s.shape.id, s.x, s.y, s.angle)) this.selected = null;
@@ -436,6 +451,7 @@ export class NativeGame {
     this.accumulator = 0;
     this.lastTime = 0;
     this.renderer.reset();
+    this.offerArrival = this.time;
   }
   step(dt) {
     if (this.dispatch) return;
@@ -457,6 +473,7 @@ export class NativeGame {
         if (e.speed > 4) this.platform.vibrate(e.heavy);
       }
       if (e.type === 'stable') {
+        this.offerArrival = this.time;
         if (e.earned > 0) {
           this.incomePulse = { started: this.time };
           this.sound.play(e.closeCall ? 'rescue' : 'stable');
@@ -527,7 +544,7 @@ export async function startNativeGame(wx, schedule = requestAnimationFrame) {
     schedule(loop);
     return app;
   } catch (error) {
-    console.error('[再装一件]', error);
+    console.error(`[${GAME_NAME}]`, error);
     ctx.fillStyle = '#259fea';
     ctx.fillRect(0, 0, info.windowWidth, info.windowHeight);
     text(

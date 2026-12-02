@@ -8,18 +8,17 @@
     />
     <meta name="theme-color" content="#28a9ef" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <title>再装一件 · 自由装车</title>
-    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <title>超载危机 · 自由堆叠</title>
+    <link rel="icon" type="image/png" href="./assets/brand/icon-overload-512.png" />
     <link rel="preload" as="image" href="./assets/yard.webp" />
     <link rel="preload" as="image" href="./assets/parcels.webp" />
     <link rel="preload" as="image" href="./assets/interface.webp" />
-    <link rel="preload" as="image" href="./assets/rotate-base-v3.webp" />
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
     <main id="app" class="loading" aria-busy="true">
       <header class="masthead">
-        <h1 class="game-logo"><span class="sr-only">再装一件</span></h1>
+        <h1 class="game-logo"><span class="sr-only">超载危机</span></h1>
         <div class="header-tools">
           <button id="sound" class="icon-button" aria-label="关闭声音" aria-pressed="true">
             <svg
@@ -67,15 +66,6 @@
         <span id="turn" aria-label="第1次选择">第 1 件</span>
         <div id="choices" aria-label="选择一个箱子"></div>
         <div class="actions">
-          <button id="rotate" aria-label="将选中的箱子旋转90度" disabled>
-            <img
-              class="rotate-symbol"
-              src="./assets/rotate-arrow.svg"
-              alt=""
-              aria-hidden="true"
-              draggable="false"
-            />
-          </button>
           <button id="checkout" disabled><span>收工</span><strong>¥0</strong></button>
         </div>
       </section>
@@ -166,7 +156,7 @@
             <button class="vehicle-card" data-vehicle="shortbed">
               <canvas aria-hidden="true"></canvas
               ><span class="vehicle-info"
-                ><b>短货台搬运车</b><small>进阶 · 重量重心</small
+                ><b>长货台搬运车</b><small>进阶 · 重量重心</small
                 ><span class="vehicle-status"></span
               ></span>
             </button>

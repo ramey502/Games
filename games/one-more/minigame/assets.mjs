@@ -1,12 +1,10 @@
-import { configureArt, uiRects, rotateRect } from '../src/art-textures.mjs';
+import { configureArt, uiRects } from '../src/art-textures.mjs';
 
 export async function loadNativeArt(platform) {
   const names = [
     'yard',
     'parcels',
     'interface',
-    'rotate-base-v3',
-    'rotate-arrow',
     'cargo-foam',
     'cargo-toolbox',
     'cargo-ballast',
@@ -18,6 +16,7 @@ export async function loadNativeArt(platform) {
     'wide-cart',
     'tricycle',
     'shortbed',
+    'logo-overload',
   ];
   const loaded = await Promise.all(names.map((name) => platform.image(`assets/${name}.png`)));
   const images = Object.fromEntries(names.map((name, i) => [name, loaded[i]]));
@@ -45,8 +44,7 @@ export async function loadNativeArt(platform) {
     return canvas;
   }
   for (const [name, rect] of Object.entries(uiRects)) sprites[name] = slice(images.interface, rect);
-  sprites.rotate = slice(images['rotate-base-v3'], rotateRect);
-  sprites.arrow = images['rotate-arrow'];
+  sprites.logo = images['logo-overload'];
   sprites.yard = images.yard;
   return sprites;
 }

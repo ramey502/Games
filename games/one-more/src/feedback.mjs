@@ -1,5 +1,29 @@
 const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, value));
 
+// Celebrate a real bridge only: two distinct lower parcels contact it on opposite
+// sides of its mass centre. Side-by-side touching and a single pedestal do not count.
+export function bridgePlacement(game, parcel) {
+  const body = parcel.body,
+    supports = new Set();
+  for (const pair of game.engine.pairs.list) {
+    if (!pair.isActive) continue;
+    const a = pair.bodyA.parent || pair.bodyA,
+      b = pair.bodyB.parent || pair.bodyB;
+    const other = a === body ? b : b === body ? a : null;
+    if (
+      other?.plugin.parcel &&
+      !other.plugin.parcel.lost &&
+      other.position.y > body.position.y + 8 &&
+      Math.abs(pair.collision.normal.y) > 0.7
+    )
+      supports.add(other);
+  }
+  return (
+    [...supports].some((b) => b.position.x < body.position.x - 8) &&
+    [...supports].some((b) => b.position.x > body.position.x + 8)
+  );
+}
+
 // This observer only reads the simulation. A leaning but motionless load is quiet.
 export function createTensionFeedback() {
   let peak = 0,

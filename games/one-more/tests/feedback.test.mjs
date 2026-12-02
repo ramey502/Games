@@ -195,3 +195,21 @@ test('muting and backgrounding stop even delayed audio voices without replaying 
   sound.play('rescue');
   assert.equal(voices.length, 10, 'muted effects create no voices');
 });
+
+test('a spanning parcel earns bridge feedback only with two real lower contacts', () => {
+  for (const pillars of [[140, 220], [180]]) {
+    const g = createGame(Matter, 0);
+    const drop = (id, x) => {
+      g.pairs[g.placed] = [SHAPES.find((s) => s.id === id), SHAPES.find((s) => s.id === 'flat')];
+      assert.ok(g.drop(id, x, g.top - 65));
+      for (let i = 0; i < 900 && g.phase !== 'ready'; i++) g.step();
+      return g.drainEvents().find((e) => e.type === 'stable');
+    };
+    for (const x of pillars) assert.equal(drop('square', x).bridge, false);
+    const result = drop('long', 180);
+    assert.equal(result.bridge, pillars.length === 2);
+    assert.equal(result.earned, 22, 'clever placement changes feedback, not payout');
+    assert.equal(g.lost, 0);
+    g.destroy();
+  }
+});

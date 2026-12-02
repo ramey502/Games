@@ -166,18 +166,18 @@ test('native startup, rendering and real settlement work without browser globals
   app.game.destroy();
 });
 
-test('second finger rotates without dropping; cancellation and backgrounding preserve the run', async () => {
+test('extra fingers never interrupt a drag; cancellation and backgrounding preserve the run', async () => {
   const host = nativeHost(),
     app = await startNativeGame(host.wx, () => {});
   const primary = center(app.layout.choices[0]);
   host.hooks.TouchStart({ changedTouches: [primary] });
   const held = touch(1, 195, app.layout.stage.y + app.layout.stage.height / 2);
   host.hooks.TouchMove({ changedTouches: [held] });
-  const second = center(app.rotationControl, 2);
+  const second = touch(2, app.layout.stage.x + 12, app.layout.stage.y + 100);
   host.hooks.TouchStart({ changedTouches: [second] });
   host.hooks.TouchEnd({ changedTouches: [second] });
   assert.equal(app.activePointer, 1);
-  assert.equal(app.selected.angle, Math.PI / 2);
+  assert.equal(app.selected.angle, 0);
   assert.equal(app.game.placed, 0);
   host.hooks.TouchCancel({ changedTouches: [held] });
   assert.equal(app.activePointer, null);
@@ -232,7 +232,6 @@ test('safe areas, capsule and receipt controls fit supported portrait screens', 
     assert.ok(l.logo.y >= top + 44);
     assert.ok(l.stage.height > 120);
     for (const key of [
-      'rotate',
       'checkout',
       'restart',
       'share',
@@ -256,46 +255,109 @@ test('safe areas, capsule and receipt controls fit supported portrait screens', 
   }
 });
 
-test('fixed rotation consumes its own touch and becomes unavailable after dropping', async () => {
+test('empty-space taps rotate once, teach once, and do not move or release the selected cargo', async () => {
   const host = nativeHost(),
     app = await startNativeGame(host.wx, () => {});
-  assert.equal(app.rotationControl, null);
-  const offer = center(app.layout.choices[0]);
-  host.hooks.TouchStart({ changedTouches: [offer] });
-  host.hooks.TouchEnd({ changedTouches: [offer] });
-  for (let i = 0; i < 120; i++) app.renderer.render(1 / 60, 0);
+  const tap = (p) => {
+    app.touchStart({ changedTouches: [p] });
+    app.touchEnd({ changedTouches: [p] });
+  };
+  const blank = touch(1, app.layout.stage.x + 12, app.layout.stage.y + 100);
+  tap(blank);
+  assert.equal(app.game.placed, 0);
+  tap(center(app.layout.choices[0]));
+  assert.equal(app.selected.rotationHint, true);
+  const x = app.selected.x;
   for (let i = 1; i <= 4; i++) {
-    const rect = app.rotationControl,
-      finger = center(rect);
-    host.hooks.TouchStart({ changedTouches: [finger] });
-    app.renderer.render(1 / 60, 0);
-    assert.deepEqual(
-      app.rotationControl,
-      rect,
-      'pressed button must not move away from the finger',
+    app.touchStart({ changedTouches: [blank] });
+    assert.equal(
+      app.selected.angle,
+      ((i - 1) * Math.PI) / 2,
+      'wait for release before identifying a tap',
     );
+    app.touchEnd({ changedTouches: [blank] });
     assert.equal(app.selected.angle, (i * Math.PI) / 2);
-    assert.equal(app.activePointer, null, 'button must not start a stage drag');
-    host.hooks.TouchEnd({ changedTouches: [finger] });
-    assert.equal(app.selected.angle, (i * Math.PI) / 2, 'release must not rotate twice');
+    assert.equal(app.selected.x, x);
     assert.equal(app.game.placed, 0);
   }
-  const held = touch(1, 195, app.layout.stage.y + app.layout.stage.height * 0.6);
-  host.hooks.TouchStart({ changedTouches: [held] });
-  const second = center(app.rotationControl, 2);
-  host.hooks.TouchStart({ changedTouches: [second] });
-  host.hooks.TouchCancel({ changedTouches: [second] });
-  assert.equal(app.activePointer, 1, 'canceling rotation must leave the box finger active');
+  assert.equal(app.selected.rotationHint, false);
+  assert.equal(host.saves['one-more-rotation-learned-v1'], 1);
+  tap(center(app.layout.choices[1]));
+  assert.equal(app.selected.angle, 0, 'choosing another cargo never rotates it');
+  assert.equal(app.selected.rotationHint, false);
+  app.restart();
+  tap(center(app.layout.choices[0]));
+  assert.equal(app.selected.rotationHint, false);
+  app.game.destroy();
+  const reopened = await startNativeGame(host.wx, () => {});
+  reopened.select(reopened.game.offers[0]);
+  assert.equal(reopened.selected.rotationHint, false, 'learned gesture survives reopening');
+  reopened.game.destroy();
+});
+
+test('jitter, long presses, UI taps, cancellation and dragging out have distinct outcomes', async () => {
+  const host = nativeHost(),
+    app = await startNativeGame(host.wx, () => {});
+  const offer = center(app.layout.choices[0]);
+  const blank = touch(1, app.layout.stage.x + 12, app.layout.stage.y + 100);
+  app.touchStart({ changedTouches: [offer] });
+  app.touchEnd({ changedTouches: [offer] });
+  app.touchStart({ changedTouches: [blank] });
+  app.touchMove({ changedTouches: [touch(1, blank.clientX + 3, blank.clientY + 2)] });
+  assert.equal(app.selected.dragging, false);
+  app.touchEnd({ changedTouches: [blank] });
+  assert.equal(app.selected.angle, Math.PI / 2);
+  app.touchStart({ changedTouches: [blank] });
+  app.step(0.4);
+  app.touchEnd({ changedTouches: [blank] });
+  assert.equal(app.selected.angle, Math.PI / 2);
+  const sound = center(app.layout.sound);
+  app.touchStart({ changedTouches: [sound] });
+  app.touchEnd({ changedTouches: [sound] });
+  assert.equal(app.selected.angle, Math.PI / 2);
+  app.touchStart({ changedTouches: [blank] });
+  app.touchCancel({ changedTouches: [blank] });
+  app.touchEnd({ changedTouches: [blank] });
+  assert.equal(app.selected.angle, Math.PI / 2);
+  app.touchStart({ changedTouches: [blank] });
+  app.touchMove({ changedTouches: [touch(1, blank.clientX + 30, blank.clientY)] });
+  const outside = touch(1, 2, app.layout.stage.bottom + 10);
+  app.touchEnd({ changedTouches: [outside] });
+  assert.equal(app.game.placed, 0);
+  assert.equal(app.selected.dragging, false);
+  app.touchStart({ changedTouches: [blank] });
+  const target = touch(1, app.layout.width / 2, app.layout.stage.y + app.layout.stage.height * 0.6);
+  app.touchMove({ changedTouches: [target] });
   const preview = { ...app.selected };
-  host.hooks.TouchEnd({ changedTouches: [held] });
+  app.touchEnd({ changedTouches: [target] });
   assert.equal(app.game.placed, 1);
+  assert.equal(app.selected, null);
   assert.ok(Math.abs(parcelPose(app.game.parcels[0]).x - preview.x) < 0.001);
   assert.ok(Math.abs(parcelPose(app.game.parcels[0]).y - preview.y) < 0.001);
-  assert.equal(app.rotationControl, null);
   app.game.destroy();
 });
 
-test('fixed rotation stays below the stage while dragging and turning every cargo shape', async () => {
+test('tapping real cargo or the held silhouette cannot rotate or drop it', async () => {
+  const host = nativeHost(),
+    app = await startNativeGame(host.wx, () => {});
+  app.game.pairs[0] = [SHAPES[1], SHAPES[0]];
+  app.game.drop('flat', 180, 300);
+  settle(app);
+  app.select(app.game.offers[0]);
+  for (let i = 0; i < 120; i++) app.renderer.render(1 / 60, 0);
+  const a = app.renderer.worldPoint(0, 0),
+    b = app.renderer.worldPoint(1, 1);
+  for (const pos of [app.game.cargo[0].body.position, app.selected]) {
+    const p = touch(1, (pos.x - a.x) / (b.x - a.x), (pos.y - a.y) / (b.y - a.y));
+    app.touchStart({ changedTouches: [p] });
+    app.touchEnd({ changedTouches: [p] });
+    assert.equal(app.selected.angle, 0);
+    assert.equal(app.game.placed, 1);
+  }
+  app.game.destroy();
+});
+
+test('turning every cargo shape preserves visible drag bounds on portrait screens', async () => {
   const host = nativeHost(),
     app = await startNativeGame(host.wx, () => {});
   for (const [width, height] of [
@@ -310,36 +372,21 @@ test('fixed rotation stays below the stage while dragging and turning every carg
     });
     app.resize();
     const stage = app.layout.stage;
-    assert.ok(app.layout.rotate.right < app.layout.checkout.x);
-    assert.equal(app.layout.rotate.y, app.layout.checkout.y);
-    assert.ok(app.layout.checkout.width > 128);
+    assert.equal(app.layout.checkout.x + app.layout.checkout.width / 2, width / 2);
     for (const shape of SHAPES) {
       app.select(shape);
       for (let i = 0; i < 120; i++) app.renderer.render(1 / 60, 0);
       for (const x of [stage.x + 1, width / 2, stage.right - 1]) {
         for (let turn = 0; turn < 4; turn++) {
-          app.selected.angle = (turn * Math.PI) / 2;
-          app.selected.visualAngle = app.selected.angle;
           app.activePointer = 1;
-          app.gesture = { x, y: stage.y + stage.height / 2, fromCard: false, moved: true };
+          app.gesture = { x, y: stage.y, fromCard: false, moved: true };
           app.updateDrag(touch(1, x, stage.y + stage.height / 2));
-          const r = app.rotationControl;
-          assert.equal(r.width, 58);
-          assert.equal(r.height, 58);
-          assert.ok(r.x >= stage.x && r.right <= stage.right);
-          assert.ok(r.y > stage.bottom);
-          assert.deepEqual(r, app.layout.rotate);
-          const a = app.renderer.worldPoint(r.x, r.y),
-            b = app.renderer.worldPoint(r.right, r.bottom);
-          const s = app.selected,
-            pos = app.game.placement(s.shape, s.x, s.y, s.angle);
-          assert.ok(
-            b.x <= pos.x - pos.width / 2 ||
-              a.x >= pos.x + pos.width / 2 ||
-              b.y <= pos.y - pos.height / 2 ||
-              a.y >= pos.y + pos.height / 2,
-            `button overlaps ${shape.id} at ${width}px, x=${x}, turn=${turn}`,
-          );
+          app.rotate();
+          const pos = app.game.placement(shape, app.selected.x, app.selected.y, app.selected.angle);
+          const left = app.renderer.worldPoint(stage.x, stage.y).x;
+          const right = app.renderer.worldPoint(stage.right, stage.y).x;
+          assert.ok(pos.x - pos.width / 2 >= left, shape.id);
+          assert.ok(pos.x + pos.width / 2 <= right, shape.id);
           app.cancelDrag();
         }
       }
@@ -676,7 +723,7 @@ test('retired market preferences return to warehouse with earned vehicles, freig
 test('both unlock receipts finish their milestone; fourth card stays locked until 1200 and selects tier three afterwards', async () => {
   for (const [before, vehicle, name] of [
     [284, 'tricycle', '小三轮'],
-    [1184, 'shortbed', '短货台搬运车'],
+    [1184, 'shortbed', '长货台搬运车'],
   ]) {
     const host = nativeHost(),
       app = await startNativeGame(host.wx, () => {});

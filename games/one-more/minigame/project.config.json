@@ -1,8 +1,8 @@
 {
-  "description": "再装一件 · 手机竖屏自由堆叠小游戏",
+  "description": "超载危机 · 手机竖屏自由堆叠小游戏",
   "compileType": "game",
   "appid": "wx6eb6655946c6e8c4",
-  "projectname": "one-more-parcel",
+  "projectname": "超载危机",
   "libVersion": "latest",
   "setting": {
     "es6": false,

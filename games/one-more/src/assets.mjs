@@ -1,4 +1,4 @@
-import { configureArt, uiRects, rotateRect } from './art-textures.mjs';
+import { configureArt, uiRects } from './art-textures.mjs';
 
 function image(name) {
   const asset = new Image();
@@ -10,7 +10,6 @@ export async function loadArt() {
   const [
     parcels,
     ui,
-    rotateBase,
     ,
     foam,
     toolbox,
@@ -23,10 +22,10 @@ export async function loadArt() {
     flatbed,
     tricycle,
     shortbed,
+    logo,
   ] = await Promise.all([
     image('parcels'),
     image('interface'),
-    image('rotate-base-v3'),
     image('yard'),
     image('cargo-foam'),
     image('cargo-toolbox'),
@@ -35,6 +34,7 @@ export async function loadArt() {
     image('wide-cart'),
     image('tricycle'),
     image('shortbed'),
+    image('logo-overload'),
   ]);
   configureArt(
     parcels,
@@ -45,7 +45,7 @@ export async function loadArt() {
   for (const [name, rect] of Object.entries(uiRects)) {
     exposeSprite(ui, name, rect);
   }
-  exposeSprite(rotateBase, 'rotate', rotateRect);
+  exposeSprite(logo, 'logo', [0, 0, logo.width, logo.height]);
 }
 
 // Slice the atlases once, at startup. CSS then reuses the original artwork.

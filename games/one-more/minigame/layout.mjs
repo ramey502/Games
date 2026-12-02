@@ -29,8 +29,7 @@ export function createLayout(info) {
   const choiceY = workbenchY - 36;
   const choiceHeight = offerHeight + 36;
   const actionsY = height - bottom - actionsHeight + (actionsHeight - 5 - 58) / 2;
-  const actionsWidth = Math.min(324, width - 40),
-    actionsX = (width - actionsWidth) / 2;
+  const actionsWidth = Math.min(324, width - 40);
   const stage = rect(10, top + headerHeight, inner, Math.max(120, workbenchY - top - headerHeight));
   const short = height - top - bottom < 650;
   const receiptWidth = Math.min(340, width - 50);
@@ -84,8 +83,12 @@ export function createLayout(info) {
     ),
     sound: rect(16, top + headerHeight - 38, 38, 38),
     lives: rect(width - 116, top + headerHeight - 34, 99, 31),
-    rotate: rect(actionsX, actionsY, 58, 58),
-    checkout: rect(actionsX + 74, actionsY, actionsWidth - 74, 58),
+    checkout: rect(
+      (width - Math.min(230, actionsWidth)) / 2,
+      actionsY,
+      Math.min(230, actionsWidth),
+      58,
+    ),
     choices: [
       rect(24, choiceY, offerWidth, choiceHeight),
       rect(40 + offerWidth, choiceY, offerWidth, choiceHeight),
@@ -97,6 +100,6 @@ export function createLayout(info) {
       width - 10,
       clamp(height * 0.08, 52, 72),
     ),
-    turn: { x: width - 23, y: workbenchY + 7 },
+    turn: { x: width - 23, y: choiceY - 6 },
   };
 }

@@ -1,0 +1,16 @@
+{
+  "logo": {
+    "use_case": "text-localization",
+    "tool": "built-in image_gen",
+    "reference": "assets/brand/logo.png",
+    "transparent_background": true,
+    "prompt": "Use case: text-localization. Edit this mobile casual game logo, replacing the Chinese title with exactly “超载危机”, four simplified Chinese characters 超 载 危 机, no other text. Keep the reference bright playful glossy golden cream lettering, thick dark brown outlines, coral red backing plaque, small orange taped parcels, yellow motion marks. Wide horizontal composition approximately 3:1, tight balanced silhouette, easily readable small on a phone. Slight playful tilt to two letters, cheerful energetic rather than disaster or horror. Real transparent background outside the logo. The final production asset is for a colorful physics cargo-stacking game. Preserve the polished hand-painted toy quality. No black background, no watermark."
+  },
+  "icon": {
+    "use_case": "logo-brand",
+    "tool": "built-in image_gen",
+    "reference": "assets/brand/icon-512.png",
+    "transparent_background": false,
+    "prompt": "Use case: logo-brand. Produce a finished square mobile game app icon for 超载危机. The attached icon is the style reference. Preserve saturated sky blue background, glossy warm orange cardboard parcels with cream packing tape, rich dark brown outlines, blue small trolley with visible wheels and cheerful painterly toy texture. Make the theme clearly OVERLOADED and precariously balanced: four distinct orange parcels of varied widths form a leaning, offset stack on the small blue trolley; a long top parcel tilts and overhangs while still supported. One small parcel tucked at side provides variety. Friendly playful tension, two small cream wobble marks, no catastrophe. Strong large silhouette readable at 64px. Full-bleed opaque square background, no baked rounded corners, no text or lettering, no watermark, no UI, no clutter or detailed labels. Keep all wheels and top parcel inside frame with comfortable safe margin."
+  }
+}

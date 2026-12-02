@@ -416,7 +416,7 @@ b {
 }
 #turn {
   position: absolute;
-  top: 0;
+  top: -48px;
   right: 13px;
   z-index: 1;
   font-size: 9px;
@@ -537,8 +537,8 @@ b {
 }
 .actions {
   display: grid;
-  grid-template-columns: 58px minmax(0, 1fr);
-  width: min(324px, calc(100% - 20px));
+  grid-template-columns: minmax(0, 1fr);
+  width: min(230px, calc(100% - 40px));
   margin-inline: auto;
   justify-content: center;
   gap: 16px;
@@ -553,40 +553,13 @@ b {
   background-position: center;
   background-size: 100% 100%;
   transition:
-    transform 0.1s,
+    transform 0.18s cubic-bezier(0.2, 1.5, 0.4, 1),
     filter 0.15s;
 }
 .actions button.is-pressed:not(:disabled),
 #restart.is-pressed {
   transform: translateY(5px) scale(0.97);
   filter: brightness(0.96);
-}
-#rotate {
-  position: relative;
-  width: 58px;
-  height: 58px;
-  padding: 0;
-  background: var(--art-rotate) center / contain no-repeat;
-  touch-action: none;
-  transition:
-    transform 0.1s,
-    filter 0.15s;
-}
-#rotate:disabled {
-  opacity: 0.64;
-}
-#rotate.is-pressed {
-  transform: translateY(3px) scale(0.97);
-  filter: brightness(0.96);
-}
-.rotate-symbol {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 38px;
-  height: 38px;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
 }
 #checkout,
 #restart {
@@ -605,7 +578,7 @@ b {
   text-shadow: 0 2px 0 #7b2631;
   filter: drop-shadow(0 2px 1px #5d352133);
   transition:
-    transform 0.1s,
+    transform 0.18s cubic-bezier(0.2, 1.5, 0.4, 1),
     filter 0.15s;
 }
 #checkout.is-pressed:not(:disabled),
@@ -774,7 +747,7 @@ b {
   font-weight: 900;
   text-shadow: 0 1px #fff7d5;
   transition:
-    transform 0.1s,
+    transform 0.18s cubic-bezier(0.2, 1.5, 0.4, 1),
     filter 0.15s;
 }
 #share-result svg {
@@ -1019,5 +992,28 @@ progress::-moz-progress-bar {
 @media (max-height: 680px) {
   #tutorial {
     top: max(85px, 21%);
+  }
+}
+
+@keyframes freight-arrival {
+  0% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .choice {
+    animation: freight-arrival 0.38s both;
+  }
+  .choice:nth-child(2) {
+    animation-delay: 0.055s;
   }
 }

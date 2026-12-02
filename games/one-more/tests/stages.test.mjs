@@ -1,3 +1,4 @@
+import { freightRole } from '../src/shapes.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import Matter from 'matter-js';
@@ -10,6 +11,22 @@ const basic = ['flat', 'long', 'square'],
   weight = ['ballast', 'heavy', 'toolbox'];
 const reserved = ['stool', 'pot', 'basket', 'fridge', 'gramophone'];
 const byId = (id) => SHAPES.find((shape) => shape.id === id);
+
+test('each earned vehicle adds usable loading space; the first upgrade can fit two flat parcels inside its rails', () => {
+  const usable = VEHICLES.map((v) => v.deckWidth - 2 * (v.railWidth || 0));
+  for (let i = 1; i < usable.length; i++) assert.ok(usable[i] > usable[i - 1]);
+  const g = createGame(Matter, 42, { vehicle: 'tricycle' });
+  for (const x of [125, 235]) {
+    g.pairs[g.placed] = [byId('flat'), byId('square')];
+    assert.equal(g.drop('flat', x, 300), true);
+    for (let i = 0; i < 600; i++) g.step();
+  }
+  assert.equal(g.lost, 0);
+  assert.equal(g.score, 32);
+  assert.equal(g.cargo.length, 2);
+  assert.ok(Math.abs(g.cargo[0].body.position.y - g.cargo[1].body.position.y) < 2);
+  g.destroy();
+});
 
 test('vehicle difficulty fixes the permitted freight pool and preserves generous openings', () => {
   for (const vehicle of VEHICLES)
@@ -56,6 +73,12 @@ test('one easier alternative survives every offer and stage-special freight occu
         const pair = ids(g.offers);
         assert.equal(pair.length, 2);
         assert.notEqual(pair[0], pair[1]);
+        if (round % 4 !== 1)
+          assert.notEqual(
+            freightRole(g.offers[0]),
+            freightRole(g.offers[1]),
+            `physical roles should differ: ${pair}`,
+          );
         assert.ok(
           pair.some((id) => easier.includes(id)),
           JSON.stringify({ vehicle: vehicle.id, round, pair }),
@@ -92,7 +115,7 @@ test('same seed and vehicle reproduce 100 rounds despite repeated preview reads,
     }
 });
 
-test('shortbed changes support geometry while retaining normal mass, gravity and collision settings', () => {
+test('unlocked long bed catches cargo beyond the starter support without altering physical rules', () => {
   const outcomes = [];
   for (const vehicle of ['trolley', 'shortbed']) {
     const g = createGame(Matter, 42, { vehicle });
@@ -102,7 +125,7 @@ test('shortbed changes support geometry while retaining normal mass, gravity and
     assert.equal(g.deck.friction, 1); // Matter normalizes static-body friction.
     assert.equal(g.supports.length, 1);
     g.pairs[0] = [byId('small'), byId('flat')];
-    assert.equal(g.drop('small', 244, 300), true);
+    assert.equal(g.drop('small', 306, 300), true);
     assert.equal(g.parcels[0].body.mass, byId('small').mass);
     for (let i = 0; i < 900; i++) g.step();
     outcomes.push({
@@ -114,7 +137,7 @@ test('shortbed changes support geometry while retaining normal mass, gravity and
     g.destroy();
   }
   assert.deepEqual(outcomes, [
-    { vehicle: 'trolley', lost: 0, score: 12, width: 156 },
-    { vehicle: 'shortbed', lost: 1, score: 0, width: 126 },
+    { vehicle: 'trolley', lost: 1, score: 0, width: 156 },
+    { vehicle: 'shortbed', lost: 0, score: 12, width: 280 },
   ]);
 });

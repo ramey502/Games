@@ -1,0 +1,13 @@
+{
+  "tool": "built-in image_gen",
+  "date": "2026-11-17",
+  "game": "叠叠危机",
+  "prompt": "Use case: logo-brand. Create a finished transparent raster TITLE LOGO for Chinese mobile physics stacking game. Exact text ONLY \"叠叠危机\", four correct simplified Chinese characters, single horizontal line, large exceptionally readable expressive chunky lettering. Match ONLY the typography/material quality of the top-left wordmark in the reference sprite sheet, do not copy its text or other interface elements. Cream to warm golden-yellow letter faces, bold dark chocolate outlines, subtle deep orange bevel/extrusion, glossy cream highlights. Compact coral-red irregular backing silhouette follows the lettering. Gentle alternating tilt suggests precarious stacking while every stroke of 叠叠危机 is distinct. Tiny two taped orange parcel boxes leaning at far right, two restrained yellow wobble accents. Wide compact aspect about 3:1, letters account for 85% width, entire mark visible with margin. Genuinely transparent background outside logo, no colored rectangle, no white backdrop, no cast shadow detached from logo. No other words or English, no full scene, no buttons, no atlas. Premium polished playful game branding that remains readable at 190px wide.",
+  "source": "/Users/gaoshuai/.codex/generated_images/01a1ba6b-52d6-7812-87fb-aec16c111362/exec-6c62c8d4-015a-46e0-a74e-449ef8f9281e.png",
+  "crop": {
+    "left": 44,
+    "top": 55,
+    "width": 2043,
+    "height": 639
+  }
+}

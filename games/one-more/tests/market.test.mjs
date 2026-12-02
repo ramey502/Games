@@ -117,7 +117,7 @@ test('tricycle rails physically catch a sliding parcel; removing only the rails 
     const g = createGame(Matter, 42, { vehicle: 'tricycle' });
     if (!rails)
       for (const rail of g.supports.slice(1)) Matter.Composite.remove(g.engine.world, rail);
-    drop(g, 'small', 225);
+    drop(g, 'small', 180 + g.vehicle.deckWidth / 2 - 39);
     for (let i = 0; i < 150; i++) g.step();
     const b = g.cargo[0].body;
     Matter.Sleeping.set(b, false);
@@ -133,7 +133,7 @@ test('tricycle rails physically catch a sliding parcel; removing only the rails 
   const g = createGame(Matter, 42, { vehicle: 'tricycle' }),
     shape = find('small');
   const floor = g.placement(shape, 180, 800, 0),
-    rail = g.placement(shape, 260, 800, 0);
+    rail = g.placement(shape, 180 + (g.vehicle.deckWidth - g.vehicle.railWidth) / 2, 800, 0);
   assert.ok(rail.y < floor.y - 12, 'drop preview includes the visible guard');
   g.destroy();
 });

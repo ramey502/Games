@@ -1,4 +1,5 @@
-import { drawChoiceInRect, drawParcel, drawVehicle } from '../src/art.mjs';
+import { arrival } from '../src/interaction.mjs';
+import { drawChoiceInRect, drawParcel, drawVehicle, vehiclePreview } from '../src/art.mjs';
 import { parcelPose } from '../src/shapes.mjs';
 import { DECK_Y } from '../src/physics.mjs';
 import { recordProgress } from '../src/challenge.mjs';
@@ -10,6 +11,23 @@ export function createView(platform, art) {
   const ctx = platform.screen.getContext('2d');
   let cachedKey = '',
     choices = [];
+  const presses = new Map();
+  function press(app, key) {
+    const target = app.isPressed(key) ? 1 : 0;
+    let state = presses.get(key);
+    if (!state) {
+      state = { target: 0, from: 0, value: 0, at: app.time };
+      presses.set(key, state);
+    }
+    if (target !== state.target) {
+      state.from = state.value;
+      state.target = target;
+      state.at = app.time;
+    }
+    state.value =
+      state.from + (state.target - state.from) * arrival(app.time - state.at, target ? 0.12 : 0.24);
+    return state.value;
+  }
   function resize(layout, dpr) {
     platform.screen.width = Math.round(layout.width * dpr);
     platform.screen.height = Math.round(layout.height * dpr);
@@ -226,17 +244,18 @@ export function createView(platform, art) {
         chosen ? 3 : 1.5,
       );
       ctx.save();
-      const scale = (r.width - 18) / (vehicle.id === 'tricycle' ? 280 : 230);
-      ctx.translate(r.x + r.width / 2, r.y + 52);
+      const preview = vehiclePreview(vehicle);
+      const scale = Math.min((r.width - 18) / preview.width, (r.height - 80) / preview.height);
+      ctx.translate(r.x + r.width / 2, r.y + 8 + (r.height - 80) * 0.67);
       ctx.scale(scale, scale);
-      ctx.translate(vehicle.id === 'tricycle' ? -228 : -180, -DECK_Y);
+      ctx.translate(-preview.center, -DECK_Y);
       drawVehicle(ctx, vehicle);
       ctx.restore();
       const center = r.x + r.width / 2;
       text(ctx, vehicle.name, center, r.bottom - 58, 12, '#54242c', 'center', false, r.width - 12);
       text(
         ctx,
-        `${['', '入门', '初阶', '进阶'][vehicle.tier]} · ${vehicle.stageLabel}`,
+        vehicle.subtitle,
         center,
         r.bottom - 39,
         9,
@@ -390,12 +409,16 @@ export function createView(platform, art) {
       const r = l.choices[i],
         chosen = app.selected?.shape.id === shape.id;
       ctx.save();
-      if (app.game.phase !== 'ready') ctx.globalAlpha = 0.55;
+      const enter = app.renderer.reducedMotion ? 1 : arrival(time - app.offerArrival - i * 0.055);
+      const lift = chosen ? 5 * (app.renderer.reducedMotion ? 1 : arrival(app.selected.age)) : 0;
+      ctx.translate(0, 12 * (1 - enter));
+      ctx.globalAlpha = Math.max(0, Math.min(1, enter));
+      if (app.game.phase !== 'ready') ctx.globalAlpha *= 0.55;
       if (chosen || shape.rare) {
         ctx.shadowColor = '#fff8a4';
         ctx.shadowBlur = 5;
       }
-      ctx.drawImage(canvas, r.x, r.y + 10 - (chosen ? 5 : 0), r.width, l.choiceCanvasHeight);
+      ctx.drawImage(canvas, r.x, r.y + 10 - lift, r.width, l.choiceCanvasHeight);
       ctx.shadowColor = 'transparent';
       const tagX = Math.max(28, Math.min(r.width - 28, bounds.left + bounds.width * 0.75));
       const tagHeight = (l.height <= 680 ? 16.5 : 19) * 1.1 + 5;
@@ -418,13 +441,6 @@ export function createView(platform, art) {
     const turn = Math.max(1, app.game.placed + (app.game.phase === 'ready' ? 1 : 0));
     text(ctx, `第 ${turn} 件`, l.turn.x, l.turn.y, 9, '#553028', 'right');
     const ready = app.game.phase === 'ready';
-    const rotate = l.rotate;
-    ctx.save();
-    if (!app.rotationControl) ctx.globalAlpha = 0.64;
-    if (app.isPressed('rotate')) ctx.translate(0, 3);
-    contain(ctx, art.rotate, rotate);
-    contain(ctx, art.arrow, { x: rotate.x + 10, y: rotate.y + 10, width: 38, height: 38 });
-    ctx.restore();
     button(
       ctx,
       art.primary,
@@ -436,7 +452,7 @@ export function createView(platform, art) {
           : app.game.phase === 'closing'
             ? '清点中'
             : '稳一稳…',
-      app.isPressed('checkout'),
+      press(app, 'checkout'),
       !ready || app.game.placed === 0 || app.activePointer !== null,
     );
     if (app.result && !app.departure.active) receipt(app);

@@ -1,5 +1,12 @@
-import { freightTier, openingPair, partsOf, createParcelBody, landingHeight } from './shapes.mjs';
-import { createTensionFeedback } from './feedback.mjs';
+import {
+  freightRole,
+  freightTier,
+  openingPair,
+  partsOf,
+  createParcelBody,
+  landingHeight,
+} from './shapes.mjs';
+import { createTensionFeedback, bridgePlacement } from './feedback.mjs';
 import { runSetup } from './routes.mjs';
 export { SHAPES, parcelPose } from './shapes.mjs';
 export const WIDTH = 360;
@@ -54,12 +61,11 @@ export function createGame(Matter, seed = Date.now(), options = {}) {
   };
   const saferBag = shuffle(tier.safer.filter((shape) => !pairs[0].includes(shape)));
   const specialBag = shuffle(tier.special);
-  const draw = (bag, source, exclude) => {
-    if (!bag.some((shape) => shape !== exclude)) bag.push(...shuffle(source));
-    return bag.splice(
-      bag.findIndex((shape) => shape !== exclude),
-      1,
-    )[0];
+  const draw = (bag, source, exclude, contrast = false) => {
+    const eligible = (shape) =>
+      shape !== exclude && (!contrast || freightRole(shape) !== freightRole(exclude));
+    if (!bag.some(eligible)) bag.push(...shuffle(source.filter(eligible)));
+    return bag.splice(bag.findIndex(eligible), 1)[0];
   };
   // After two gentle opening choices, three out of every five rounds offer one
   // tier-specific item (30% of candidate slots). The other item stays easier.
@@ -69,8 +75,13 @@ export function createGame(Matter, seed = Date.now(), options = {}) {
       const current = pairs.length;
       const special =
         tier.special.length > 0 && current >= 2 && (current - 2 + (runSeed % 5)) % 5 < 3;
+      // Most pairs contrast uses; keep an occasional same-role choice so the starter
+      // vehicle is not forced to offer a square in every single round.
+      const contrast = current >= 2 && current % 4 !== 1;
       const a = draw(saferBag, tier.safer);
-      const b = special ? draw(specialBag, tier.special) : draw(saferBag, tier.safer, a);
+      const b = special
+        ? draw(specialBag, tier.special, a, contrast)
+        : draw(saferBag, tier.safer, a, contrast);
       pairs.push(random() < 0.5 ? [a, b] : [b, a]);
     }
     return pairs[round];
@@ -211,6 +222,7 @@ export function createGame(Matter, seed = Date.now(), options = {}) {
           .filter((p) => !p.secured)
           .reduce((sum, p) => sum + p.shape.value, 0);
         const closeCall = feedback.settled(this);
+        const bridge = this.cargo.some((p) => !p.secured && bridgePlacement(this, p));
         for (const p of this.cargo) p.secured = true;
         if (this.phase === 'closing') {
           this.phase = 'finished';
@@ -218,7 +230,7 @@ export function createGame(Matter, seed = Date.now(), options = {}) {
         } else {
           this.phase = 'ready';
           this.phaseTime = 0;
-          this.events.push({ type: 'stable', count: this.cargo.length, earned, closeCall });
+          this.events.push({ type: 'stable', count: this.cargo.length, earned, closeCall, bridge });
         }
       }
     },

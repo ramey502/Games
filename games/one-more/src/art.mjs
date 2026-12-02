@@ -1,3 +1,4 @@
+import { arrival } from './interaction.mjs';
 import { WIDTH, DECK_Y, SHAPES, parcelPose } from './physics.mjs';
 import {
   parcelAtlas,
@@ -141,27 +142,77 @@ const choiceBounds = (shape) => ({
 const CHOICE_WIDTH = Math.max(...SHAPES.map((shape) => choiceBounds(shape).width));
 const CHOICE_HEIGHT = choiceBounds(SHAPES.find((shape) => shape.id === 'tall')).height;
 
+// Stretch only the empty middle of the bed; wheels, handles and engine retain scale.
+function drawExtendedBed(ctx, sprite, x, y, width, height, extra, start, end) {
+  const left = start * width,
+    right = (1 - end) * width;
+  ctx.drawImage(sprite, 0, 0, sprite.width * start, sprite.height, x, y, left, height);
+  ctx.drawImage(
+    sprite,
+    sprite.width * start,
+    0,
+    sprite.width * (end - start),
+    sprite.height,
+    x + left,
+    y,
+    width - left - right + extra,
+    height,
+  );
+  ctx.drawImage(
+    sprite,
+    sprite.width * end,
+    0,
+    sprite.width * (1 - end),
+    sprite.height,
+    x + width - right + extra,
+    y,
+    right,
+    height,
+  );
+}
+
+export function vehiclePreview(vehicle) {
+  // Includes the tricycle's decorative cab, which is not a physics support.
+  return vehicle.id === 'tricycle'
+    ? { center: 228.5, width: vehicle.deckWidth + 117, height: 106 }
+    : { center: 180, width: vehicle.deckWidth + 32, height: vehicle.id === 'trolley' ? 124 : 110 };
+}
+
 export function drawVehicle(ctx, vehicle) {
   if (vehicle?.id === 'shortbed') {
     const sprite = vehicleSprites.shortbed;
     // Source deck x151..1616, y386; crop origin48,223 and size1579×653.
-    const width = vehicle.deckWidth / 0.928,
+    const width = 168 / 0.928,
       height = (width * sprite.height) / sprite.width;
-    ctx.drawImage(
+    drawExtendedBed(
+      ctx,
       sprite,
       180 - vehicle.deckWidth / 2 - width * 0.0652,
       DECK_Y - height * 0.25,
       width,
       height,
+      vehicle.deckWidth - 168,
+      0.56,
+      0.58,
     );
     return;
   }
 
   if (vehicle?.id === 'tricycle') {
     const sprite = vehicleSprites.tricycle;
-    const width = vehicle.deckWidth / 0.634,
+    const width = 168 / 0.634,
       height = (width * sprite.height) / sprite.width;
-    ctx.drawImage(sprite, 180 - vehicle.deckWidth / 2, DECK_Y - height * 0.477, width, height);
+    drawExtendedBed(
+      ctx,
+      sprite,
+      180 - vehicle.deckWidth / 2,
+      DECK_Y - height * 0.477,
+      width,
+      height,
+      vehicle.deckWidth - 168,
+      0.33,
+      0.47,
+    );
     return;
   }
   if (vehicle?.id === 'flatbed') {
@@ -243,7 +294,14 @@ export function createRenderer(canvas, gameGetter, selectedGetter, environment =
   let cssWidth = 360,
     cssHeight = 492,
     fit = 1;
-  let zoom = CLOSE_ZOOM,
+  const initialZoom = () => {
+    const v = gameGetter().vehicle;
+    return Math.min(
+      CLOSE_ZOOM,
+      (WIDTH - 16) / (2 * Math.max(94, v.deckWidth / 2 + 20, v.viewReach || 0)),
+    );
+  };
+  let zoom = initialZoom(),
     bump = 0,
     shake = 0;
   const particles = [],
@@ -295,9 +353,9 @@ export function createRenderer(canvas, gameGetter, selectedGetter, environment =
     ctx.beginPath();
     const vehicle = gameGetter().vehicle;
     ctx.ellipse(
-      vehicle.id === 'tricycle' ? 228 : 180,
+      vehiclePreview(vehicle).center,
       DECK_Y + 48,
-      vehicle.id === 'tricycle' ? 145 : vehicle.deckWidth / 2 + 16,
+      vehiclePreview(vehicle).width / 2,
       8,
       0,
       0,
@@ -343,7 +401,8 @@ export function createRenderer(canvas, gameGetter, selectedGetter, environment =
       );
     }
     ctx.setLineDash([]);
-    drawParcel(ctx, shape, pos.x, pos.y, visualAngle, 1, 0.9, true);
+    const lift = reduced ? 1 : arrival(selected.age);
+    drawParcel(ctx, shape, pos.x, pos.y, visualAngle, 0.94 + lift * 0.06, 0.9, true);
     const hintY = pos.y - pos.height / 2 - 13;
     const hintX = Math.max(86, Math.min(274, pos.x));
     if (!pos.supported) outlinedText(ctx, '小心，下面没有支撑', hintX, hintY, 10, '#ffe2aa');
@@ -364,11 +423,13 @@ export function createRenderer(canvas, gameGetter, selectedGetter, environment =
       labels.length = 0;
       rings.length = 0;
       wobbles.length = 0;
-      zoom = CLOSE_ZOOM;
+      zoom = initialZoom();
       bump = 0;
       shake = 0;
     },
     effect(event) {
+      if (event.type === 'turn' && !reduced)
+        rings.push({ x: event.x, y: event.y, age: 0, turn: true });
       if (event.type === 'wobble' && !reduced) wobbles.push({ x: event.x, y: event.y, age: 0 });
       if (event.type === 'impact') {
         bump = Math.min(1.7, event.speed * 0.17);
@@ -388,7 +449,11 @@ export function createRenderer(canvas, gameGetter, selectedGetter, environment =
       }
       if (event.type === 'stable' && event.earned > 0)
         labels.push({
-          text: event.closeCall ? `稳住了！ +¥${event.earned}` : `+¥${event.earned}`,
+          text: event.closeCall
+            ? `稳住了！ +¥${event.earned}`
+            : event.bridge
+              ? `搭住了！ +¥${event.earned}`
+              : `+¥${event.earned}`,
           x: 180,
           y: gameGetter().top - 14,
           age: 0,
@@ -437,8 +502,13 @@ export function createRenderer(canvas, gameGetter, selectedGetter, environment =
         const easing = Math.min(1, dt * 4);
         zoom += (targetZoom - zoom) * easing;
       }
-      if (selected)
-        selected.visualAngle += (selected.angle - selected.visualAngle) * Math.min(1, dt * 20);
+      if (selected) {
+        selected.age = (selected.age || 0) + dt;
+        selected.visualAngle = reduced
+          ? selected.angle
+          : selected.visualAngle +
+            (selected.angle - selected.visualAngle) * (1 - Math.exp(-dt * 22));
+      }
       const dpr = canvas.width / cssWidth;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, cssWidth, cssHeight);
@@ -501,7 +571,15 @@ export function createRenderer(canvas, gameGetter, selectedGetter, environment =
         }
         ctx.globalAlpha = (1 - ring.age / 0.25) * 0.8;
         ctx.beginPath();
-        ctx.ellipse(ring.x, ring.y, 9 + ring.age * 75, 2 + ring.age * 13, 0, 0, Math.PI * 2);
+        ctx.ellipse(
+          ring.x,
+          ring.y,
+          ring.turn ? 5 + ring.age * 55 : 9 + ring.age * 75,
+          ring.turn ? 5 + ring.age * 55 : 2 + ring.age * 13,
+          0,
+          0,
+          Math.PI * 2,
+        );
         ctx.strokeStyle = '#fff4ce';
         ctx.lineWidth = 2;
         ctx.stroke();
@@ -544,6 +622,19 @@ export function createRenderer(canvas, gameGetter, selectedGetter, environment =
       }
       ctx.globalAlpha = 1;
       ctx.restore();
+      if (selected?.rotationHint && !selected.dragging && game.phase === 'ready') {
+        ctx.save();
+        ctx.globalAlpha = reduced ? 1 : Math.min(1, selected.age * 3);
+        outlinedText(
+          ctx,
+          '轻点空白转向 · 拖动后松手放下',
+          cssWidth / 2,
+          77,
+          Math.min(12, cssWidth / 27),
+          '#fff7d6',
+        );
+        ctx.restore();
+      }
       bump *= Math.exp(-dt * 6);
     },
   };

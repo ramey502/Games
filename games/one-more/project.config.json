@@ -1,8 +1,8 @@
 {
-  "description": "再装一件 · 手机竖屏自由堆叠小游戏",
+  "description": "超载危机 · 手机竖屏自由堆叠小游戏",
   "miniprogramRoot": "build/wechatgame/",
   "srcMiniprogramRoot": "build/wechatgame/",
-  "projectname": "one-more-parcel",
+  "projectname": "超载危机",
   "setting": {
     "es6": false,
     "postcss": true,

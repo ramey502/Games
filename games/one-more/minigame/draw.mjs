@@ -67,7 +67,14 @@ export function sliced(ctx, image, r, cap) {
 }
 export function button(ctx, image, r, label, pressed, disabled, primary = true) {
   ctx.save();
-  if (pressed) ctx.translate(0, primary ? 4 : 3);
+  const depth = Number(pressed);
+  if (depth) {
+    const cx = r.x + r.width / 2,
+      cy = r.y + r.height / 2;
+    ctx.translate(cx, cy + depth * (primary ? 4 : 3));
+    ctx.scale(1 - depth * 0.025, 1 - depth * 0.025);
+    ctx.translate(-cx, -cy);
+  }
   if (disabled) ctx.globalAlpha = 0.64;
   sliced(ctx, image, r, primary ? 115 : 70);
   text(

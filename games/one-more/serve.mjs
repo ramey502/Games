@@ -12,6 +12,7 @@ const mime = {
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
+  '.png': 'image/png',
   '.svg': 'image/svg+xml',
   '.webp': 'image/webp',
 };
@@ -39,4 +40,4 @@ createServer(async (request, response) => {
   } catch {
     response.writeHead(404).end();
   }
-}).listen(port, host, () => console.log(`再装一件 · http://${host}:${port}/`));
+}).listen(port, host, () => console.log(`超载危机 · http://${host}:${port}/`));

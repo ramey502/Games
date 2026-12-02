@@ -1,6 +1,7 @@
+import { rotationHelp, ROTATION_HELP_KEY, emptyPlayfield, isRotationTap } from './interaction.mjs';
 import { createGame, SHAPES } from './physics.mjs';
 import { recordProgress, freshSeed } from './challenge.mjs';
-import { createRenderer, drawChoice, drawVehicle } from './art.mjs';
+import { createRenderer, drawChoice, drawVehicle, vehiclePreview } from './art.mjs';
 import { createSound } from './sound.mjs';
 import { loadArt } from './assets.mjs';
 import { resultShareData, shareResult } from './share.mjs';
@@ -63,6 +64,10 @@ let lastTime = 0,
   accumulator = 0,
   suspended = false;
 const STEP = 1000 / 60;
+const help = rotationHelp({
+  read: () => localStorage.getItem(ROTATION_HELP_KEY),
+  write: (value) => localStorage.setItem(ROTATION_HELP_KEY, value),
+});
 const sound = createSound();
 const departure = createDeparture();
 const pressedButtons = new Map();
@@ -74,7 +79,7 @@ function releaseButtons() {
   for (const button of pressedButtons.values()) button.classList.remove('is-pressed');
   pressedButtons.clear();
 }
-// Rotation prevents the browser's default touch action, so :active alone is unreliable.
+// Explicit pressed feedback survives captured touch gestures.
 document.addEventListener('pointerdown', (event) => {
   const button = event.target.closest(
     '.actions button, #restart, #new-run, #share-result, .icon-button',
@@ -91,9 +96,6 @@ const renderer = createRenderer(
   () => game,
   () => selected,
 );
-function updateRotationControl() {
-  $('rotate').disabled = suspended || !!dispatch || !selected || game.phase !== 'ready';
-}
 function readBest() {
   best = readVehicleRecord((key) => localStorage.getItem(key), setupOptions(game));
   recordTarget = best;
@@ -118,6 +120,8 @@ function select(shape) {
       angle: 0,
       visualAngle: 0,
       dragging: false,
+      age: 0,
+      rotationHint: help.needed,
     };
     sound.play('select');
   }
@@ -163,7 +167,13 @@ function renderChoices() {
       sound.unlock();
       select(shape);
       activePointer = event.pointerId;
-      gestureStart = { x: event.clientX, y: event.clientY, fromCard: true, moved: false };
+      gestureStart = {
+        x: event.clientX,
+        y: event.clientY,
+        fromCard: true,
+        moved: false,
+        started: performance.now() / 1000,
+      };
       button.setPointerCapture(event.pointerId);
     });
     // Activation also supports assistive technology; dragging is touch-only.
@@ -215,7 +225,6 @@ function updateUI() {
   $('record-progress').textContent = record.detail;
   $('record-progress').classList.toggle('exceeded', record.exceeded);
   document.querySelectorAll('.choice').forEach((b) => (b.disabled = !ready));
-  updateRotationControl();
   $('checkout').disabled = !ready || game.placed === 0 || activePointer !== null;
   $('checkout').innerHTML =
     `<span>${ready ? '收工' : game.phase === 'finished' ? '已收工' : game.phase === 'closing' ? '清点中' : '稳一稳…'}</span><strong>¥${game.score}</strong>`;
@@ -232,7 +241,7 @@ function updateDrag(event) {
     event.clientY <= rect.bottom &&
     event.clientX >= rect.left &&
     event.clientX <= rect.right;
-  if (!inside) return;
+  if (!inside || !gestureStart.moved) return;
   gestureStart.point = {
     pointerId: event.pointerId,
     clientX: event.clientX,
@@ -266,9 +275,22 @@ $('stage').addEventListener('pointerdown', (event) => {
     return;
   }
   activePointer = event.pointerId;
-  gestureStart = { x: event.clientX, y: event.clientY, fromCard: false, moved: false };
+  gestureStart = {
+    x: event.clientX,
+    y: event.clientY,
+    fromCard: false,
+    moved: false,
+    started: performance.now() / 1000,
+    blank:
+      event.clientY > $('stage').getBoundingClientRect().top + 65 &&
+      emptyPlayfield(
+        window.Matter,
+        game,
+        selected,
+        renderer.worldPoint(event.clientX, event.clientY),
+      ),
+  };
   $('stage').setPointerCapture(event.pointerId);
-  updateDrag(event);
   updateUI();
 });
 document.addEventListener(
@@ -290,9 +312,14 @@ document.addEventListener('pointerup', (event) => {
     event.clientY >= rect.top &&
     event.clientY <= rect.bottom;
   updateDrag(event);
-  const shouldDrop = selected && inside && (!gestureStart.fromCard || gestureStart.moved);
+  const shouldDrop = selected && inside && gestureStart.moved;
+  const turn = inside && isRotationTap(gestureStart, performance.now() / 1000);
   activePointer = null;
   gestureStart = null;
+  if (turn) {
+    rotate();
+    renderer.effect({ type: 'turn', ...renderer.worldPoint(event.clientX, event.clientY) });
+  }
   if (shouldDrop) {
     const { shape, x, y, angle } = selected;
     if (game.drop(shape.id, x, y, angle)) {
@@ -314,21 +341,6 @@ function cancelDrag(event) {
 }
 document.addEventListener('pointercancel', cancelDrag);
 document.addEventListener('lostpointercapture', cancelDrag);
-$('rotate').addEventListener('pointerdown', (event) => {
-  // Rotation uses its own finger; the other finger can keep dragging the parcel.
-  event.stopPropagation();
-  if (event.pointerType === 'touch') {
-    event.preventDefault();
-    if (!selected || game.phase !== 'ready') return;
-    $('rotate').classList.add('is-pressed');
-    pressedButtons.set(event.pointerId, $('rotate'));
-    $('rotate').setPointerCapture(event.pointerId);
-    rotate();
-  }
-});
-$('rotate').addEventListener('click', (event) => {
-  if (event.detail === 0) rotate();
-});
 function rotate() {
   if (!selected || game.phase !== 'ready') return;
   sound.unlock();
@@ -345,8 +357,9 @@ function rotate() {
   selected.x = pos.x;
   selected.y = pos.y;
   if (selected.dragging && gestureStart?.point) updateDrag(gestureStart.point);
+  help.learn();
+  selected.rotationHint = false;
   sound.play('rotate');
-  updateRotationControl();
 }
 $('sound').addEventListener('click', () => {
   const on = sound.toggle();
@@ -462,7 +475,6 @@ function openDispatch() {
   if (resultProgress?.newVehicle) dispatch.vehicle = resultProgress.newVehicle.id;
   $('dispatch').hidden = false;
   updateDispatch();
-  updateRotationControl();
   $('dispatch-close').focus({ preventScroll: true });
 }
 function updateDispatch() {
@@ -471,8 +483,7 @@ function updateDispatch() {
     const vehicle = VEHICLES.find((v) => v.id === b.dataset.vehicle);
     const unlocked = canUseVehicle(career.snapshot, vehicle.id);
     b.classList.toggle('locked', !unlocked);
-    b.querySelector('small').textContent =
-      `${['', '入门', '初阶', '进阶'][vehicle.tier]} · ${vehicle.stageLabel}`;
+    b.querySelector('small').textContent = vehicle.subtitle;
     b.querySelector('.vehicle-status').textContent = unlocked
       ? '已拥有'
       : `累计 ¥${vehicle.unlockAt} 解锁`;
@@ -482,11 +493,12 @@ function updateDispatch() {
     c.width = r.width * dpr;
     c.height = r.height * dpr;
     const ctx = c.getContext('2d'),
-      scale = (r.width - 18) / (vehicle.id === 'tricycle' ? 280 : 230);
+      preview = vehiclePreview(vehicle),
+      scale = Math.min((r.width - 18) / preview.width, (r.height * 0.92) / preview.height);
     ctx.scale(dpr, dpr);
     ctx.translate(r.width / 2, r.height * 0.66);
     ctx.scale(scale, scale);
-    ctx.translate(vehicle.id === 'tricycle' ? -228 : -180, -414);
+    ctx.translate(-preview.center, -414);
     drawVehicle(
       ctx,
       VEHICLES.find((v) => v.id === b.dataset.vehicle),
@@ -515,7 +527,6 @@ $('dispatch-close').addEventListener('click', () => {
   $('dispatch').hidden = true;
   lastTime = 0;
   accumulator = 0;
-  updateRotationControl();
   (game.phase === 'finished' ? $('new-run') : $('dispatch-open')).focus({ preventScroll: true });
 });
 $('dispatch-start').addEventListener('click', () => {
@@ -610,7 +621,6 @@ function animate(now) {
       updateUI();
     }
     renderer.render(dt, now / 1000, departure.progress);
-    updateRotationControl();
   }
   requestAnimationFrame(animate);
 }

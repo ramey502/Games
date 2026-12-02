@@ -19,10 +19,19 @@ await build({
 });
 await cp(path.join(root, 'minigame/assets'), path.join(output, 'assets'), {
   recursive: true,
-  filter: (source) => !source.endsWith('/night-market.png'),
+  filter: (source) =>
+    !['night-market.png', 'logo-diedie.png', 'rotate-base-v3.png', 'rotate-arrow.png'].some(
+      (name) => source.endsWith('/' + name),
+    ),
 });
-// Only remove the retired background from generated output; keep all source artwork.
-await rm(path.join(output, 'assets/night-market.png'), { force: true });
+// Remove retired runtime artwork from generated output; keep all source artwork.
+for (const name of [
+  'night-market.png',
+  'logo-diedie.png',
+  'rotate-base-v3.png',
+  'rotate-arrow.png',
+])
+  await rm(path.join(output, 'assets', name), { force: true });
 await cp(path.join(root, 'minigame/game.json'), path.join(output, 'game.json'));
 const config = JSON.parse(await readFile(path.join(root, 'minigame/project.config.json'), 'utf8'));
 if (process.env.ONE_MORE_APP_ID) config.appid = process.env.ONE_MORE_APP_ID;
