@@ -1,4 +1,4 @@
-import { arrival } from './interaction.mjs';
+import { arrival, emptyPlayfield } from './interaction.mjs';
 import { WIDTH, DECK_Y, SHAPES, parcelPose } from './physics.mjs';
 import {
   parcelAtlas,
@@ -9,6 +9,7 @@ import {
   vehicleSprites,
 } from './art-textures.mjs';
 import { localPolygons } from './shapes.mjs';
+import { drawOnboarding, ROTATION_CHIP } from './onboarding-art.mjs';
 
 const CLOSE_ZOOM = 1.35;
 const FLOOR_Y = DECK_Y + 56;
@@ -287,8 +288,9 @@ export function drawChoiceInRect(ctx, shape, width, height) {
 
 export function createRenderer(canvas, gameGetter, selectedGetter, environment = {}) {
   const ctx = canvas.getContext('2d');
-  const reduced =
-    environment.reducedMotion ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const motionPreference =
+    environment.reducedMotion == null ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+  const reduced = environment.reducedMotion ?? motionPreference.matches;
   const getBounds = environment.getBounds || (() => canvas.getBoundingClientRect());
   const getPixelRatio = environment.getPixelRatio || (() => devicePixelRatio || 1);
   let cssWidth = 360,
@@ -345,6 +347,46 @@ export function createRenderer(canvas, gameGetter, selectedGetter, environment =
       fingerOffset: 44 / (fit * zoom),
     };
   };
+  function rotationGuide(game, selected) {
+    const stage = getBounds();
+    const point = (x, y) => worldPoint(stage.left + x, stage.top + y);
+    const preview = game.placement(selected.shape, selected.x, selected.y, selected.angle);
+    const occupied = game.cargo.map(({ body }) => body.bounds);
+    occupied.push({
+      min: { x: preview.x - preview.width / 2, y: preview.y - preview.height / 2 },
+      max: { x: preview.x + preview.width / 2, y: preview.y + preview.height / 2 },
+    });
+    const clear = (x, y, w, h) => {
+      const min = point(x - 3, y - 3);
+      const max = point(x + w + 3, y + h + 3);
+      // Leave the trolley handle and cab clear as well as the actual colliders.
+      if (max.y >= DECK_Y - (x < cssWidth / 2 ? 76 : 43)) return false;
+      return !occupied.some(
+        (b) => min.x < b.max.x && max.x > b.min.x && min.y < b.max.y && max.y > b.min.y,
+      );
+    };
+    const right = cssWidth - ROTATION_CHIP.width - 8;
+    const chip =
+      [43, 77, 111]
+        .flatMap((y) => [right, 8].map((x) => ({ x, y })))
+        .find(({ x, y }) => clear(x, y, ROTATION_CHIP.width, ROTATION_CHIP.height)) ??
+      { x: right, y: 43 };
+    const target = [98, 124, 150]
+      .flatMap((y) => [cssWidth - 24, 24].map((x) => ({ x, y })))
+      .find(({ x, y }) => {
+        const onChip =
+          x + 12 >= chip.x &&
+          x - 12 <= chip.x + ROTATION_CHIP.width &&
+          y + 12 >= chip.y &&
+          y - 12 <= chip.y + ROTATION_CHIP.height;
+        return (
+          !onChip &&
+          clear(x - 12, y - 12, 24, 24) &&
+          emptyPlayfield(environment.Matter, game, selected, point(x, y))
+        );
+      });
+    return { chip, target };
+  }
   function cart(time) {
     const bob = reduced ? 0 : Math.sin(time * 26) * bump;
     ctx.save();
@@ -469,7 +511,7 @@ export function createRenderer(canvas, gameGetter, selectedGetter, environment =
           color: '#ffb398',
         });
     },
-    render(dt, time, departure = 0) {
+    render(dt, time, departure = 0, hint = null) {
       const game = gameGetter(),
         selected = selectedGetter();
       // Use the actual visible stack and preview, avoiding the old double headroom reserve.
@@ -622,18 +664,14 @@ export function createRenderer(canvas, gameGetter, selectedGetter, environment =
       }
       ctx.globalAlpha = 1;
       ctx.restore();
-      if (selected?.rotationHint && !selected.dragging && game.phase === 'ready') {
-        ctx.save();
-        ctx.globalAlpha = reduced ? 1 : Math.min(1, selected.age * 3);
-        outlinedText(
-          ctx,
-          '轻点空白转向 · 拖动后松手放下',
-          cssWidth / 2,
-          77,
-          Math.min(12, cssWidth / 27),
-          '#fff7d6',
-        );
-        ctx.restore();
+      if (hint) {
+        drawOnboarding(ctx, hint, {
+          width: cssWidth,
+          height: cssHeight,
+          deckY: cssHeight - FLOOR_INSET + (DECK_Y - FLOOR_Y) * fit * zoom,
+          rotation: hint.kind === 'rotation' ? rotationGuide(game, selected) : null,
+          reduced: motionPreference?.matches ?? reduced,
+        });
       }
       bump *= Math.exp(-dt * 6);
     },

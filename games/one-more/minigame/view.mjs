@@ -6,10 +6,13 @@ import { recordProgress } from '../src/challenge.mjs';
 import { roundBox, text, contain, sliced, button } from './draw.mjs';
 import { VEHICLES } from '../src/routes.mjs';
 import { careerGoal, canUseVehicle } from '../src/career.mjs';
+import { drawCheckoutCue } from '../src/onboarding-art.mjs';
+import { describeFreight } from '../src/freight-presentation.mjs';
 
 export function createView(platform, art) {
   const ctx = platform.screen.getContext('2d');
-  let cachedKey = '',
+  let cachedOffers,
+    displayedOffers,
     choices = [];
   const presses = new Map();
   function press(app, key) {
@@ -31,14 +34,14 @@ export function createView(platform, art) {
   function resize(layout, dpr) {
     platform.screen.width = Math.round(layout.width * dpr);
     platform.screen.height = Math.round(layout.height * dpr);
-    cachedKey = '';
+    cachedOffers = null;
   }
   function prepareChoices(app) {
     const l = app.layout;
-    const key = `${l.width}/${l.height}/${app.game.offers.map((s) => s.id).join(',')}`;
-    if (key === cachedKey) return;
-    cachedKey = key;
-    choices = app.game.offers.map((shape, i) => {
+    if (!displayedOffers || app.game.phase === 'ready') displayedOffers = app.game.offers;
+    if (displayedOffers === cachedOffers) return;
+    cachedOffers = displayedOffers;
+    choices = displayedOffers.map((shape, i) => {
       const r = l.choices[i],
         canvas = platform.createCanvas();
       canvas.width = Math.round(r.width * 2);
@@ -46,29 +49,34 @@ export function createView(platform, art) {
       const c = canvas.getContext('2d');
       c.scale(2, 2);
       const bounds = drawChoiceInRect(c, shape, r.width, l.choiceCanvasHeight);
-      return { canvas, bounds, shape };
+      return { canvas, bounds, shape, freight: describeFreight(shape) };
     });
   }
   function price(value, x, y, small) {
-    const size = small ? 16.5 : 19;
-    ctx.font = `bold ${size}px sans-serif`;
-    const w = Math.max(small ? 42 : 46, ctx.measureText(`¥${value}`).width + 12),
-      h = size * 1.1 + 5;
+    const w = 44,
+      h = 23;
     ctx.save();
     ctx.translate(x, y);
-    ctx.rotate((-7 * Math.PI) / 180);
+    ctx.rotate((-5 * Math.PI) / 180);
     roundBox(ctx, -w / 2, -h / 2 + 2, w, h, 5, '#b97436');
     const gradient = ctx.createLinearGradient(-w / 2, 0, w / 2, 0);
     gradient.addColorStop(0, '#fff8d2');
     gradient.addColorStop(1, '#ffdfa4');
     roundBox(ctx, -w / 2, -h / 2, w, h, 5, gradient, '#56222b', 1.7);
     ctx.save();
-    ctx.translate(-w / 2, -h / 2 - 2);
+    ctx.translate(-w / 2, -h / 2);
     ctx.rotate(-0.6);
     roundBox(ctx, -2, -5, 4, 10, 2, '#f86c54', '#63302b', 1.3);
     ctx.restore();
-    text(ctx, `¥${value}`, 0, 0, size, '#4b2025', 'center');
+    text(ctx, `¥${value}`, 0, 0, small ? 17 : 19, '#4b2025', 'center');
     ctx.restore();
+  }
+  function freightInfo(freight, r, small) {
+    const midY = r.y + r.height / 2;
+    const traitWidth = r.width - 48;
+    price(freight.value, r.x + 22, midY, small);
+    roundBox(ctx, r.x + 48, midY - 11, traitWidth, 22, 5, '#fff3d4', '#ab754b', 1);
+    text(ctx, freight.label, r.x + 48 + traitWidth / 2, midY, small ? 12 : 13, '#553028', 'center');
   }
   function soundIcon(r, on, pressed) {
     ctx.save();
@@ -312,7 +320,7 @@ export function createView(platform, art) {
       !app.enabled('dispatchStart'),
     );
   }
-  function render(app, time) {
+  function render(app, time, hint) {
     const l = app.layout,
       dpr = app.dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -397,49 +405,45 @@ export function createView(platform, art) {
       );
       meter(14, l.stage.y + 57, 116, goal.ratio);
     }
-    if (app.tutorial) {
-      const y = l.stage.y + Math.max(85, l.stage.height * (l.height <= 680 ? 0.21 : 0.28));
-      text(ctx, '再装一件？', l.width / 2, y, l.height <= 680 ? 21 : 24, '#fff9db', 'center');
-      text(ctx, '拖一个箱子上来，松手放下', l.width / 2, y + 31, 12, '#fff9db', 'center');
-      text(ctx, '↓', l.width / 2, y + 71 + Math.sin(time * 3.9) * 4, 45, '#fff9db', 'center');
-    }
     prepareChoices(app);
     sliced(ctx, art.shelf, l.shelf, 120);
-    choices.forEach(({ canvas, bounds, shape }, i) => {
+    choices.forEach(({ canvas, bounds, shape, freight }, i) => {
       const r = l.choices[i],
         chosen = app.selected?.shape.id === shape.id;
       ctx.save();
       const enter = app.renderer.reducedMotion ? 1 : arrival(time - app.offerArrival - i * 0.055);
       const lift = chosen ? 5 * (app.renderer.reducedMotion ? 1 : arrival(app.selected.age)) : 0;
-      ctx.translate(0, 12 * (1 - enter));
       ctx.globalAlpha = Math.max(0, Math.min(1, enter));
       if (app.game.phase !== 'ready') ctx.globalAlpha *= 0.55;
+      ctx.save();
+      ctx.translate(0, 12 * (1 - enter));
       if (chosen || shape.rare) {
         ctx.shadowColor = '#fff8a4';
         ctx.shadowBlur = 5;
       }
-      ctx.drawImage(canvas, r.x, r.y + 10 - lift, r.width, l.choiceCanvasHeight);
+      const artY = r.y + l.choiceCanvasTop - lift;
+      ctx.drawImage(canvas, r.x, artY, r.width, l.choiceCanvasHeight);
       ctx.shadowColor = 'transparent';
-      const tagX = Math.max(28, Math.min(r.width - 28, bounds.left + bounds.width * 0.75));
-      const tagHeight = (l.height <= 680 ? 16.5 : 19) * 1.1 + 5;
-      price(shape.value, r.x + tagX, r.bottom + 8 - tagHeight / 2, l.height <= 680);
       if (chosen) {
         roundBox(
           ctx,
           r.x + bounds.left - 8,
-          r.y + 10 + bounds.top - 8,
+          artY + bounds.top - 8,
           20,
           20,
           10,
           '#3d9a78',
           '#365c52',
         );
-        text(ctx, '✓', r.x + bounds.left + 2, r.y + bounds.top + 12, 13, '#fff5d6', 'center');
+        text(ctx, '✓', r.x + bounds.left + 2, artY + bounds.top + 2, 13, '#fff5d6', 'center');
       }
+      ctx.restore();
+      freightInfo(freight, l.choiceInfo[i], l.height <= 680);
       ctx.restore();
     });
     const turn = Math.max(1, app.game.placed + (app.game.phase === 'ready' ? 1 : 0));
-    text(ctx, `第 ${turn} 件`, l.turn.x, l.turn.y, 9, '#553028', 'right');
+    if (hint?.kind !== 'intro')
+      text(ctx, `第 ${turn} 件`, l.turn.x, l.turn.y, 9, '#553028', 'right');
     const ready = app.game.phase === 'ready';
     button(
       ctx,
@@ -455,6 +459,7 @@ export function createView(platform, art) {
       press(app, 'checkout'),
       !ready || app.game.placed === 0 || app.activePointer !== null,
     );
+    drawCheckoutCue(ctx, l.checkout, hint);
     if (app.result && !app.departure.active) receipt(app);
     if (app.toast && time < app.toast.until && (!app.result || app.toast.warn)) {
       ctx.font = 'bold 12px sans-serif';

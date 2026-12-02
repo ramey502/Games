@@ -28,6 +28,10 @@ export function createLayout(info) {
   const offerWidth = (inner - 44) / 2;
   const choiceY = workbenchY - 36;
   const choiceHeight = offerHeight + 36;
+  const choices = [
+    rect(24, choiceY, offerWidth, choiceHeight),
+    rect(40 + offerWidth, choiceY, offerWidth, choiceHeight),
+  ];
   const actionsY = height - bottom - actionsHeight + (actionsHeight - 5 - 58) / 2;
   const actionsWidth = Math.min(324, width - 40);
   const stage = rect(10, top + headerHeight, inner, Math.max(120, workbenchY - top - headerHeight));
@@ -89,11 +93,13 @@ export function createLayout(info) {
       Math.min(230, actionsWidth),
       58,
     ),
-    choices: [
-      rect(24, choiceY, offerWidth, choiceHeight),
-      rect(40 + offerWidth, choiceY, offerWidth, choiceHeight),
-    ],
-    choiceCanvasHeight: choiceHeight - 20,
+    choices,
+    choiceInfo: choices.map((choice) => {
+      const w = Math.min(118, choice.width);
+      return rect(choice.x + (choice.width - w) / 2, choice.bottom - 24, w, 24);
+    }),
+    choiceCanvasTop: 6,
+    choiceCanvasHeight: choiceHeight - 32,
     shelf: rect(
       5,
       workbenchY + offerHeight + 14 - clamp(height * 0.08, 52, 72),

@@ -5,6 +5,7 @@ import { createLayout } from '../minigame/layout.mjs';
 import Matter from 'matter-js';
 import { createGame, SHAPES, parcelPose } from '../src/physics.mjs';
 import { recordProgress, recordResult } from '../src/challenge.mjs';
+import { ONBOARDING_KEY } from '../src/onboarding.mjs';
 
 // Deliberately no window, document, Image, ResizeObserver or browser audio.
 // Drawing is stubbed here; image/layout verification runs against the built bundle.
@@ -97,6 +98,80 @@ function deliverAndFinish(app) {
   assert.equal(app.result.score, 16);
   for (let i = 0; i < 90 && app.departure.active; i++) app.step(1 / 60);
 }
+
+test('native onboarding follows real touch and settlement without changing results or retry', async () => {
+  const firstHost = nativeHost();
+  const returningHost = nativeHost();
+  returningHost.saves[ONBOARDING_KEY] = 1;
+  const first = await startNativeGame(firstHost.wx, () => {});
+  const returning = await startNativeGame(returningHost.wx, () => {});
+  first.restart(0);
+  returning.restart(0);
+  assert.equal(first.onboardingHint.kind, 'intro');
+  assert.equal(returning.onboardingHint, null);
+
+  function deliver(app, inset) {
+    const choice = center(app.layout.choices[0]);
+    const destination = touch(1, app.layout.width / 2, app.layout.stage.bottom - inset);
+    assert.equal(app.enabled('checkout'), app.game.placed > 0);
+    app.touchStart({ changedTouches: [choice] });
+    assert.equal(app.onboardingHint, null, 'the initial touch immediately clears the card');
+    app.touchMove({ changedTouches: [destination] });
+    assert.equal(app.selected.dragging, true);
+    assert.equal(app.onboardingHint, null);
+    const scoreBefore = app.game.score;
+    app.touchEnd({ changedTouches: [destination] });
+    assert.equal(app.game.phase, 'settling');
+    assert.equal(app.enabled('checkout'), false);
+    assert.equal(app.game.score, scoreBefore);
+    settle(app);
+    assert.equal(app.game.phase, 'ready');
+    assert.equal(app.enabled('checkout'), true);
+  }
+  const result = (app) => ({
+    score: app.game.score,
+    lost: app.game.lost,
+    cargo: app.game.cargo.map(({ body, secured }) => [body.position, body.angle, secured]),
+  });
+
+  deliver(first, 108);
+  deliver(returning, 108);
+  assert.ok(first.game.score > 0);
+  assert.deepEqual(result(first), result(returning));
+  assert.equal(first.onboardingHint.kind, 'decision');
+  assert.equal(first.onboardingHint.score, first.game.score);
+  assert.equal(firstHost.saves[ONBOARDING_KEY], 1);
+  assert.equal(firstHost.saves['one-more-rotation-learned-v1'], undefined);
+  firstHost.hooks.Hide();
+  first.frame(1000);
+  first.frame(6000);
+  firstHost.hooks.Show({});
+  assert.equal(first.onboardingHint.kind, 'decision');
+
+  deliver(first, 155);
+  deliver(returning, 155);
+  assert.deepEqual(result(first), result(returning));
+  assert.equal(first.onboardingHint, null, 'a second settle does not revive the decision card');
+  first.checkout();
+  settle(first);
+  assert.equal(first.result.score, returning.game.score);
+  assert.equal(firstHost.saves['one-more-career-v1'].total, first.result.score);
+  first.restart();
+  assert.equal(first.game.seed, 0);
+  assert.equal(first.onboardingHint, null);
+  const offer = center(first.layout.choices[0]);
+  first.touchStart({ changedTouches: [offer] });
+  first.touchEnd({ changedTouches: [offer] });
+  assert.equal(first.onboardingHint.kind, 'rotation');
+  first.openDispatch();
+  first.startDispatch();
+  assert.notEqual(first.game.seed, 0);
+  assert.equal(first.onboardingHint, null);
+  const reopened = await startNativeGame(firstHost.wx, () => {});
+  assert.equal(reopened.onboardingHint, null);
+  assert.equal(reopened.career.snapshot.total, firstHost.saves['one-more-career-v1'].total);
+  for (const app of [first, returning, reopened]) app.game.destroy();
+});
 
 test('checkout banks income before departure; background pauses it and hidden receipt controls cannot restart', async () => {
   const host = nativeHost(),

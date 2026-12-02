@@ -5,6 +5,7 @@ import {
   isRotationTap,
 } from '../src/interaction.mjs';
 import { GAME_NAME } from '../src/brand.mjs';
+import { createOnboarding } from '../src/onboarding.mjs';
 import Matter from 'matter-js';
 import { createGame } from '../src/physics.mjs';
 import { createRenderer } from '../src/art.mjs';
@@ -62,6 +63,11 @@ export class NativeGame {
       read: () => this.wx.getStorageSync(ROTATION_HELP_KEY),
       write: (value) => this.wx.setStorageSync(ROTATION_HELP_KEY, value),
     });
+    this.onboarding = createOnboarding({
+      read: (key) => this.wx.getStorageSync(key),
+      write: (key, value) => this.wx.setStorageSync(key, value),
+      total: this.career.snapshot.total,
+    });
     this.offerArrival = 0;
     this.selected = null;
     this.activePointer = null;
@@ -74,7 +80,6 @@ export class NativeGame {
     this.best = readVehicleRecord(platform.readBest, setupOptions(this.game));
     this.recordTarget = this.best;
     this.recordCelebrated = false;
-    this.tutorial = true;
     this.toast = null;
     this.time = 0;
     this.lastTime = 0;
@@ -93,6 +98,7 @@ export class NativeGame {
         getPixelRatio: () => this.dpr,
         reducedMotion: false,
         observeResize: false,
+        Matter,
       },
     );
     this.view = createView(platform, art);
@@ -117,6 +123,14 @@ export class NativeGame {
   }
   get paused() {
     return this.hidden || this.layout.width > this.layout.height;
+  }
+  get onboardingHint() {
+    if (this.dispatch || this.result || this.game.phase !== 'ready') return null;
+    return this.onboarding.hint({
+      selected: this.selected,
+      activePointer: this.activePointer,
+      rotationNeeded: this.rotationHelp.needed,
+    });
   }
   isPressed(key) {
     return [...this.pressed.values()].some((p) => p.key === key);
@@ -166,7 +180,7 @@ export class NativeGame {
       };
       this.sound.play('select');
     }
-    this.tutorial = false;
+    this.onboarding.interact();
   }
   rotate() {
     if (!this.selected || this.game.phase !== 'ready') return;
@@ -353,6 +367,7 @@ export class NativeGame {
   }
   checkout() {
     if (this.game.checkout()) {
+      this.onboarding.interact();
       this.selected = null;
       this.cancelDrag();
       this.notify('清点好了，就收工');
@@ -447,7 +462,7 @@ export class NativeGame {
     this.incomePulse = null;
     this.shareImage = null;
     this.toast = null;
-    this.tutorial = true;
+    this.onboarding.restart();
     this.accumulator = 0;
     this.lastTime = 0;
     this.renderer.reset();
@@ -456,6 +471,7 @@ export class NativeGame {
   step(dt) {
     if (this.dispatch) return;
     this.time += dt;
+    this.onboarding.advance(dt);
     if (this.departure.advance(dt)) this.sound.play('finished');
     if (this.result && !this.departure.active) this.result.progressAge += dt;
     this.accumulator += dt * 1000;
@@ -465,7 +481,8 @@ export class NativeGame {
       this.accumulator -= step;
     }
     for (const e of this.game.drainEvents()) {
-      this.renderer.effect(e);
+      const guided = this.onboarding.settle(e, this.game);
+      if (!guided) this.renderer.effect(e);
       if (e.type === 'drop') this.sound.play('drop');
       if (e.type === 'wobble') this.sound.play('wobble', e.strength, e.heavy);
       if (e.type === 'impact') {
@@ -473,6 +490,7 @@ export class NativeGame {
         if (e.speed > 4) this.platform.vibrate(e.heavy);
       }
       if (e.type === 'stable') {
+        if (guided) this.toast = null;
         this.offerArrival = this.time;
         if (e.earned > 0) {
           this.incomePulse = { started: this.time };
@@ -482,7 +500,7 @@ export class NativeGame {
         }
         if (!this.recordCelebrated && recordProgress(this.game.score, this.recordTarget).exceeded) {
           this.recordCelebrated = true;
-          this.notify('超纪录了！收工就能保住');
+          if (!guided) this.notify('超纪录了！收工就能保住');
           this.sound.play('record');
         }
       }
@@ -500,8 +518,9 @@ export class NativeGame {
     this.lastTime = now;
     if (!this.paused) this.step(dt);
     if (!this.hidden) {
-      this.renderer.render(this.paused ? 0 : dt, this.time, this.departure.progress);
-      this.view.render(this, this.time);
+      const hint = this.onboardingHint;
+      this.renderer.render(this.paused ? 0 : dt, this.time, this.departure.progress, hint);
+      this.view.render(this, this.time, hint);
     }
   }
 }

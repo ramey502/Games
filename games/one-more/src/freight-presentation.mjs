@@ -1,0 +1,22 @@
+const labels = new Map([
+  ['square', '方正箱形'],
+  ['flat', '低矮铺底'],
+  ['long', '长条横搭'],
+  ['tall', '高窄箱形'],
+  ['small', '小件轻便'],
+  ['foam', '大件轻巧'],
+  ['heavy', '重量较大'],
+  ['toolbox', '小件很重'],
+  ['ballast', '加固端偏重'],
+]);
+
+export function describeFreight({ id, name = '普通货物', value }) {
+  const label = labels.get(id) ?? '普通货物';
+  return {
+    id,
+    name,
+    label,
+    value,
+    accessibleName: `${name}，落稳运费${value}元${name === label ? '' : `，${label}`}`,
+  };
+}

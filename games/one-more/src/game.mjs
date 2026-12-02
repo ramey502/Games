@@ -1,4 +1,6 @@
 import { rotationHelp, ROTATION_HELP_KEY, emptyPlayfield, isRotationTap } from './interaction.mjs';
+import { createOnboarding, onboardingMessage } from './onboarding.mjs';
+import { describeFreight } from './freight-presentation.mjs';
 import { createGame, SHAPES } from './physics.mjs';
 import { recordProgress, freshSeed } from './challenge.mjs';
 import { createRenderer, drawChoice, drawVehicle, vehiclePreview } from './art.mjs';
@@ -68,6 +70,25 @@ const help = rotationHelp({
   read: () => localStorage.getItem(ROTATION_HELP_KEY),
   write: (value) => localStorage.setItem(ROTATION_HELP_KEY, value),
 });
+const onboarding = createOnboarding({
+  read: (key) => localStorage.getItem(key),
+  write: (key, value) => localStorage.setItem(key, value),
+  total: career.snapshot.total,
+});
+let shownHint = null;
+function syncOnboarding() {
+  const hint =
+    !dispatch && game.phase === 'ready'
+      ? onboarding.hint({ selected, activePointer, rotationNeeded: help.needed })
+      : null;
+  if (shownHint !== hint?.kind) {
+    shownHint = hint?.kind;
+    $('onboarding-status').textContent = onboardingMessage(hint);
+    $('app').classList.toggle('onboarding-intro', hint?.kind === 'intro');
+    $('checkout').classList.toggle('onboarding-cue', hint?.kind === 'decision');
+  }
+  return hint;
+}
 const sound = createSound();
 const departure = createDeparture();
 const pressedButtons = new Map();
@@ -95,6 +116,7 @@ const renderer = createRenderer(
   $('world'),
   () => game,
   () => selected,
+  { Matter: window.Matter },
 );
 function readBest() {
   best = readVehicleRecord((key) => localStorage.getItem(key), setupOptions(game));
@@ -130,7 +152,7 @@ function select(shape) {
     button.classList.toggle('selected', yes);
     button.setAttribute('aria-pressed', String(yes));
   });
-  $('tutorial').classList.add('hidden');
+  onboarding.interact();
   updateUI();
 }
 
@@ -139,12 +161,6 @@ function layoutChoices() {
     const canvas = button.querySelector('canvas');
     const shape = SHAPES.find((s) => s.id === button.dataset.shape);
     const bounds = drawChoice(canvas, shape);
-    const halfTag = button.querySelector('.value').offsetWidth / 2;
-    const tagX = Math.max(
-      halfTag + 4,
-      Math.min(canvas.clientWidth - halfTag - 4, bounds.left + bounds.width * 0.75),
-    );
-    button.style.setProperty('--price-x', `${tagX}px`);
     button.style.setProperty('--parcel-left', `${bounds.left}px`);
     button.style.setProperty('--parcel-top', `${canvas.offsetTop + bounds.top}px`);
   });
@@ -155,12 +171,14 @@ function renderChoices() {
   choiceVersion = game.placed;
   $('choices').replaceChildren();
   for (const shape of game.offers) {
+    const freight = describeFreight(shape);
     const button = document.createElement('button');
     button.className = shape.rare ? 'choice rare' : 'choice';
     button.dataset.shape = shape.id;
     button.setAttribute('aria-pressed', 'false');
-    button.setAttribute('aria-label', `${shape.name}，运费${shape.value}元，${shape.tag}`);
-    button.innerHTML = `<canvas aria-hidden="true"></canvas><span class="value"><small>¥</small>${shape.value}</span>`;
+    button.setAttribute('aria-label', freight.accessibleName);
+    button.innerHTML = `<canvas aria-hidden="true"></canvas><span class="choice-info" aria-hidden="true"><span class="value"><small>¥</small>${freight.value}</span><span class="freight-trait"></span></span>`;
+    button.querySelector('.freight-trait').textContent = freight.label;
     button.addEventListener('pointerdown', (event) => {
       if (event.pointerType !== 'touch' || activePointer !== null || game.phase !== 'ready') return;
       event.preventDefault();
@@ -229,6 +247,7 @@ function updateUI() {
   $('checkout').innerHTML =
     `<span>${ready ? '收工' : game.phase === 'finished' ? '已收工' : game.phase === 'closing' ? '清点中' : '稳一稳…'}</span><strong>¥${game.score}</strong>`;
   $('checkout').dataset.waiting = String(!ready);
+  syncOnboarding();
 }
 
 function updateDrag(event) {
@@ -368,6 +387,7 @@ $('sound').addEventListener('click', () => {
 });
 $('checkout').addEventListener('click', () => {
   if (game.checkout()) {
+    onboarding.interact();
     selected = null;
     cancelDrag();
     toast('清点好了，就收工');
@@ -458,7 +478,7 @@ function restart(seed = game.seed, options = setupOptions(game)) {
   $('toast').classList.remove('visible');
   $('settled-status').textContent = '';
   clearTimeout(toastTimer);
-  $('tutorial').classList.remove('hidden');
+  onboarding.restart();
   readBest();
   renderChoices();
   updateUI();
@@ -567,7 +587,8 @@ $('share-result').addEventListener('click', async () => {
 function handleEvents() {
   const events = game.drainEvents();
   for (const event of events) {
-    renderer.effect(event);
+    const guided = onboarding.settle(event, game);
+    if (!guided) renderer.effect(event);
     if (event.type === 'wobble') sound.play('wobble', event.strength, event.heavy);
     if (event.type === 'impact') {
       sound.play('impact', event.speed, event.heavy);
@@ -578,6 +599,7 @@ function handleEvents() {
       $('settled-status').textContent = '';
     }
     if (event.type === 'stable') {
+      if (guided) $('toast').classList.remove('visible');
       if (event.earned > 0) {
         sound.play(event.closeCall ? 'rescue' : 'stable');
         sound.play('cash');
@@ -585,7 +607,7 @@ function handleEvents() {
       }
       if (!recordCelebrated && recordProgress(game.score, recordTarget).exceeded) {
         recordCelebrated = true;
-        toast('超纪录了！收工就能保住');
+        if (!guided) toast('超纪录了！收工就能保住');
         sound.play('record');
       }
       $('settled-status').textContent =
@@ -608,6 +630,7 @@ function animate(now) {
   const dt = lastTime ? Math.min((now - lastTime) / 1000, 0.065) : 0;
   lastTime = now;
   if (!suspended && !dispatch) {
+    onboarding.advance(dt);
     if (departure.advance(dt)) revealResult();
     if (resultProgress && !$('result').hidden) updateReceiptProgress(dt);
     accumulator += dt * 1000;
@@ -620,7 +643,7 @@ function animate(now) {
       shownPhase = game.phase;
       updateUI();
     }
-    renderer.render(dt, now / 1000, departure.progress);
+    renderer.render(dt, now / 1000, departure.progress, syncOnboarding());
   }
   requestAnimationFrame(animate);
 }
