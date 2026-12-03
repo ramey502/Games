@@ -3,7 +3,7 @@ import { createLoadingGame } from '../src/transport-orders.mjs';
 import { createTensionFeedback, bridgePlacement } from '../src/feedback.mjs';
 import { freight } from '../src/loading-freight.mjs';
 
-export const LAB_RULE = 'trn013.1';
+export const LAB_RULE = 'play014.1';
 // Five historical seeds plus fifteen fresh paired validation seeds.
 export const LAB_SEEDS = [
   0, 13, 27, 43, 81, 2027, 2053, 2081, 2113, 2143, 2179, 2203, 2237, 2269, 2309, 2341, 2371, 2411,
@@ -96,9 +96,11 @@ export function createCartLab(
     version = 2,
     model = 'B1',
     profile = 'original',
+    rules = LAB_RULE,
   } = {},
 ) {
   if (
+    ![LAB_RULE, 'trn013.1'].includes(rules) ||
     !Object.hasOwn(TRIPS, profile) ||
     !Object.hasOwn(RIGS, vehicle) ||
     !['A', 'B', 'C'].includes(mode) ||
@@ -108,6 +110,7 @@ export function createCartLab(
     throw Error('未知实验规则');
   const trip = TRIPS[profile],
     calibrated = mode === 'C' && profile !== 'original';
+  const productTrip = calibrated && rules === LAB_RULE;
   if (calibrated) model = 'B1';
   const g = createLoadingGame(Matter, seed, { vehicle, supplyVersion: 2 });
   enableSupply(g, version);
@@ -115,7 +118,7 @@ export function createCartLab(
     mode,
     model,
     supplyVersion: version,
-    rule: mode === 'C' && profile === 'original' ? 'phy012.1' : LAB_RULE,
+    rule: mode === 'C' && profile === 'original' ? 'phy012.1' : rules,
     profile,
     trip,
     tripDuration: profile === 'original' ? 3.6 : trip.start + trip.cruise + trip.brake,
@@ -125,12 +128,45 @@ export function createCartLab(
     cargoMoving: false,
     tripTime: 0,
     departed: false,
+    firstTripLoss: null,
     departureScore: 0,
     tripDeduction: 0,
     tipped: false,
     travel: 0,
   });
-  if (mode === 'A') return g;
+  const releaseWorld = g.destroy.bind(g);
+  let disposed = false;
+  g.destroy = () => {
+    if (!disposed) {
+      disposed = true;
+      releaseWorld();
+    }
+  };
+  g.abandon = () => {
+    if (g.phase === 'abandoned' || g.phase === 'finished') return false;
+    g.phase = 'abandoned';
+    g.destroy();
+    return true;
+  };
+  Object.defineProperty(g, 'runState', {
+    get() {
+      if (g.phase === 'abandoned') return 'abandoned';
+      if (g.phase === 'finished') return 'settled';
+      if (!g.departed) return 'loading';
+      if (g.phase === 'closing')
+        return g.holdingBrake || (!calibrated && Math.abs(g.driveSpeed) < 3)
+          ? 'settling'
+          : 'braking';
+      return g.driveStage === '减速' ? 'braking' : 'driving';
+    },
+  });
+  if (mode === 'A') {
+    const step = g.step.bind(g);
+    g.step = (...args) => {
+      if (!disposed) step(...args);
+    };
+    return g;
+  }
   const { Body, Bodies, Composite, Engine, Vector } = Matter,
     spec = RIGS[vehicle];
   const world = g.engine.world,
@@ -210,15 +246,25 @@ export function createCartLab(
     feedback.begin(g);
     return true;
   };
+  const departureLanes = new WeakMap();
+  const lane = (body) =>
+    Vector.rotate(Vector.sub(body.position, chassis.position), -chassis.angle).x;
   const checkout = g.checkout.bind(g);
   g.checkout = () => {
     if (mode !== 'C') return checkout();
     if (g.phase !== 'ready' || !g.placed) return false;
     if (!rigid) wheels.forEach((w, i) => Body.setInertia(w, rollingInertia[i]));
     if (calibrated) parkedAt.fill(null);
+    if (productTrip) {
+      // Resolve short-lived contacts in loaded stacks more accurately from
+      // departure onward. Loading stays identical to the frozen comparison.
+      g.engine.positionIterations = 12;
+      g.engine.velocityIterations = 16;
+    }
     g.phase = 'transport';
     g.departed = true;
     g.departureScore = g.score;
+    for (const parcel of g.cargo) departureLanes.set(parcel, lane(parcel.body));
     g.tripStartedX = chassis.position.x;
     g.calmTime = 0;
     g.phaseTime = 0;
@@ -254,7 +300,7 @@ export function createCartLab(
     g.grounded.fill(false);
     for (const pair of g.engine.pairs.list) {
       if (!pair.isActive) continue;
-      // A support can alternate across the four solver substeps. Retain only
+      // A support can alternate across solver substeps. Retain only
       // contacts actually seen in this display step, never a stale support.
       if (calibrated && g.departed && g.phase === 'closing') stationPairs.add(pair);
       const other = pair.bodyA === floor ? pair.bodyB : pair.bodyB === floor ? pair.bodyA : null;
@@ -263,13 +309,22 @@ export function createCartLab(
       if (i >= 0) g.grounded[i] = true;
       const parcel = other.parent.plugin.parcel;
       if (parcel && !parcel.lost) {
-        if (g.departed && parcel.secured) g.tripDeduction += parcel.shape.value;
+        if (g.departed && parcel.secured) {
+          g.tripDeduction += parcel.shape.value;
+          g.firstTripLoss ??= {
+            stage: g.runState,
+            motion: g.driveStage,
+            name: parcel.shape.name,
+            shift: lane(parcel.body) - departureLanes.get(parcel),
+          };
+        }
         g.lose(parcel);
       }
     }
   }
   const parkedAt = [null, null];
   const observedPose = new Map();
+  const caliperAt = [null, null];
   function advance() {
     stationPairs.clear();
     // Engage a friction-limited parking brake at the new contact patches only
@@ -285,10 +340,33 @@ export function createCartLab(
     )
       g.holdingBrake = true;
     const mass = chassis.mass + (rigid ? 0 : 3.6) + g.cargo.reduce((m, p) => m + p.body.mass, 0);
-    for (let sub = 0; sub < 4; sub++) {
+    const steps = productTrip && g.departed ? 8 : 4;
+    for (let sub = 0; sub < steps; sub++) {
       const target = g.phase === 'transport' ? tripSpeed(g.tripTime, profile) : 0;
       for (let i = 0; i < 2; i++) {
         if (!rigid) suspension(i);
+        if (productTrip && g.holdingBrake) {
+          // A mechanical parking brake acts between hub and chassis. The
+          // friction limit permits slip; no pose or velocity is overwritten.
+          const w = wheels[i],
+            angle = w.angle - chassis.angle,
+            rate = (w.angularVelocity - chassis.angularVelocity) / MS;
+          const maxTorque = w.mass * g.engine.gravity.scale * spec.radius * 0.75;
+          const stiffness = w.inertia * 0.0004;
+          caliperAt[i] ??= angle;
+          caliperAt[i] = clamp(
+            caliperAt[i],
+            angle - maxTorque / stiffness,
+            angle + maxTorque / stiffness,
+          );
+          const torque = clamp(
+            stiffness * (caliperAt[i] - angle) - w.inertia * 0.032 * rate,
+            -maxTorque,
+            maxTorque,
+          );
+          w.torque += torque;
+          chassis.torque -= torque;
+        }
         if (!g.grounded[i]) {
           parkedAt[i] = null;
           continue;
@@ -314,7 +392,7 @@ export function createCartLab(
         const accel = clamp((target - wheel.velocity.x * 60) * 9, -trip.traction, trip.traction);
         Body.applyForce(wheel, wheels[i].position, { x: (mass * 0.5 * accel) / 1e6, y: 0 });
       }
-      Engine.update(g.engine, MS / 4);
+      Engine.update(g.engine, MS / steps);
       contacts();
       if (Math.cos(chassis.angle) <= 0) g.tipped = true;
       g.peakAngle = Math.max(g.peakAngle, Math.abs(chassis.angle));
@@ -381,7 +459,7 @@ export function createCartLab(
     return bodies.every((b) => reached.has(b));
   }
   function step() {
-    if (g.phase === 'finished') return;
+    if (disposed || g.phase === 'finished') return;
     g.elapsed += 1 / 60;
     g.phaseTime += 1 / 60;
     if (g.phase === 'transport') {
@@ -408,7 +486,7 @@ export function createCartLab(
       g.arrivalLate ||= g.arrivalTime >= 10;
     }
     if (calibrated && g.departed && g.phase === 'closing') {
-      // Observe displacement after all four contact solves. Matter velocity
+      // Observe displacement after all contact solves. Matter velocity
       // contains corrections that can persist even on a stationary support.
       const bodies = [chassis, ...wheels, ...g.cargo.map((p) => p.body)];
       let slow = true,

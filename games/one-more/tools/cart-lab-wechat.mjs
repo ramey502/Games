@@ -7,6 +7,8 @@ async function start() {
   const host = createPlatform(wx),
     art = await loadNativeArt(host);
   const app = createLabView(Matter, host.screen, art, {
+    transport: wx.getLaunchOptionsSync?.().query?.play === 'transport',
+    internal: wx.getLaunchOptionsSync?.().query?.internal === '1',
     seed: wx.getLaunchOptionsSync?.().query?.seed ?? 0,
     read: (key) => wx.getStorageSync(key),
     exit: () => wx.exitMiniProgram(),
@@ -62,5 +64,5 @@ async function start() {
 }
 start().catch((error) => {
   console.error(error);
-  wx.showToast?.({ title: '实验素材加载失败', icon: 'none' });
+  wx.showToast?.({ title: '游戏素材加载失败', icon: 'none' });
 });

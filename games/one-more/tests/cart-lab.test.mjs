@@ -110,3 +110,92 @@ test('an airborne parcel keeps the arrived truck counting and cannot be billed t
   assert.equal(g.tripDeduction, 12);
   g.destroy();
 });
+
+test('abandoning each experiment disposes of the world without producing a receipt', async () => {
+  const { createFareBook } = await import('../tools/cart-lab-view.mjs');
+  for (const mode of ['A', 'B', 'C']) {
+    const g = createCartLab(Matter, { mode, profile: 'gentle' });
+    addSquare(g, 180);
+    if (mode === 'C') assert.ok(g.checkout());
+    assert.equal(g.abandon(), true);
+    const elapsed = g.elapsed;
+    g.step();
+    assert.equal(g.elapsed, elapsed);
+    assert.equal(g.runState, 'abandoned');
+    assert.equal(g.abandon(), false);
+    assert.equal(createFareBook().close(g), null);
+    g.destroy();
+  }
+});
+
+test('same-group history counts completed trips once and partitions the comparison', async () => {
+  const { createFareBook } = await import('../tools/cart-lab-view.mjs');
+  const book = createFareBook();
+  const opts = { mode: 'C', profile: 'gentle', seed: 13 };
+  const complete = (extra = {}) => {
+    const g = createCartLab(Matter, { ...opts, ...extra });
+    addSquare(g, 180);
+    g.checkout();
+    settle(g);
+    const receipt = book.close(g);
+    assert.equal(book.close(g), receipt);
+    g.destroy();
+    return receipt;
+  };
+  assert.deepEqual(complete(), { amount: 12, previous: null });
+  for (const other of [
+    { profile: 'standard' },
+    { seed: 27 },
+    { vehicle: 'flatbed' },
+    { version: 3 },
+    { rules: 'trn013.1' },
+  ])
+    assert.equal(complete(other).previous, null);
+  assert.deepEqual(complete(), { amount: 12, previous: 12 });
+  const g = createCartLab(Matter, opts);
+  for (let i = 0; i < 3; i++) addSquare(g, 35);
+  assert.equal(book.close(g), null);
+  g.destroy();
+});
+
+test('grouping fixed steps for fast observation preserves events, poses and every ledger movement', async () => {
+  const { choose } = await import('../tools/cart-lab-replay.mjs');
+  function replay(batch) {
+    const g = createCartLab(Matter, {
+      mode: 'C',
+      profile: 'standard',
+      seed: 13,
+      version: 3,
+      vehicle: 'tricycle',
+    });
+    const trajectory = [];
+    try {
+      for (let i = 0; i < 12; i++) {
+        const m = choose(g, 'rotate');
+        assert.ok(g.drop(m.shape.id, m.x, g.placement(m.shape, m.x, 500, m.angle).y, m.angle));
+        settle(g);
+      }
+      assert.ok(g.checkout());
+      for (let i = 0; i < 3600 && g.phase !== 'finished'; i++) {
+        const group = g.phase === 'closing' && g.arrivalTime >= 1.5 ? batch : 1;
+        for (let j = 0; j < group && g.phase !== 'finished'; j++) {
+          g.step();
+          const bodies = [g.chassis, ...g.wheels, ...g.cargo.map((p) => p.body)];
+          trajectory.push([
+            g.runState,
+            g.score,
+            g.tripDeduction,
+            g.drainEvents().map((e) => e.type),
+            bodies.map((b) => [b.position.x, b.position.y, b.angle]),
+          ]);
+        }
+      }
+      assert.equal(g.runState, 'settled');
+      assert.ok(g.arrivalTime > 1.6);
+      return trajectory;
+    } finally {
+      g.destroy();
+    }
+  }
+  assert.deepEqual(replay(1), replay(3));
+});

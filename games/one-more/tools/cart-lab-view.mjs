@@ -1,9 +1,10 @@
-import { button, contain } from '../minigame/draw.mjs';
+import { button, contain, sliced } from '../minigame/draw.mjs';
 import { drawParcel, drawVehicle } from '../src/art.mjs';
 import { createArtCanvas } from '../src/art-textures.mjs';
 import { createLoadBalance, loadMoment, rotatePoint, tiltPose } from '../src/load-balance.mjs';
 import { localPolygons, parcelPose } from '../src/shapes.mjs';
 import { createCosmeticInventory } from '../src/cosmetic-inventory.mjs';
+import { describeFreight } from '../src/freight-presentation.mjs';
 import { VEHICLES } from '../src/routes.mjs';
 import { createCartLab, STUDY_SEEDS, RIGS, TRIPS } from './dynamic-cart.mjs';
 
@@ -133,17 +134,51 @@ function chassisArt(vehicle, appearance) {
   return { sheet, tires, top };
 }
 
+// Receipts belong to one preview session. There is no storage writer.
+export function createFareBook() {
+  const previous = new Map(),
+    receipts = new WeakMap();
+  return {
+    close(game) {
+      if (game.runState !== 'settled' || (game.mode === 'C' && !game.departed)) return null;
+      if (receipts.has(game)) return receipts.get(game);
+      const key = [
+        game.rule,
+        game.mode,
+        game.vehicle.id,
+        game.seed,
+        game.supplyVersion,
+        game.model,
+        game.profile,
+      ].join('/');
+      const receipt = { amount: game.score, previous: previous.get(key) ?? null };
+      receipts.set(game, receipt);
+      previous.set(key, receipt.amount);
+      return receipt;
+    },
+  };
+}
 export function createLabView(
   Matter,
   canvas,
   art,
-  { exit, reduced = false, seed = 0, read = () => null } = {},
+  { exit, reduced = false, seed = 0, read = () => null, internal = false, transport = false } = {},
 ) {
   const c = canvas.getContext('2d');
   seed = Number(seed);
   if (!Number.isSafeInteger(seed) || seed < 0 || seed > 0xffffffff) seed = 0;
-  let fastReview = false;
-  let options = { mode: 'A', version: 2, vehicle: 'trolley', seed, model: 'B1', profile: 'gentle' };
+  let fastReview = false,
+    left = false,
+    receipt = null;
+  const history = createFareBook();
+  let options = {
+    mode: transport ? 'C' : 'A',
+    version: 2,
+    vehicle: 'trolley',
+    seed,
+    model: 'B1',
+    profile: 'gentle',
+  };
   const equipped = createCosmeticInventory({ read }).equipped;
   let appearance,
     night,
@@ -177,9 +212,12 @@ export function createLabView(
     stage,
     visual;
   function reset(next = options) {
+    g?.abandon();
     g?.destroy();
+    receipt = null;
     options = { ...next };
     fastReview = false;
+    last = null;
     g = createCartLab(Matter, options);
     appearance = equipped(g.vehicle.id);
     night = themeOverride ?? appearance.scene === 'scene-night';
@@ -193,6 +231,20 @@ export function createLabView(
     notice = '';
     lastLoss = -Infinity;
     draw();
+  }
+  function leave() {
+    if (left) return;
+    left = true;
+    g.abandon();
+    g.destroy();
+    gesture = press = null;
+    exit();
+  }
+  function home() {
+    reset({ ...options, mode: 'A', profile: 'gentle' });
+  }
+  function nextGroup() {
+    reset({ ...options, seed: seedList[(seedList.indexOf(options.seed) + 1) % seedList.length] });
   }
   function resize(w, h, pixelRatio = 1, top = 0, bottom = 0) {
     screenRatio = w / 360;
@@ -247,6 +299,7 @@ export function createLabView(
   }
   function inspectEvents() {
     for (const e of g.drainEvents()) {
+      if (e.type === 'finished') receipt = history.close(g);
       if (e.type === 'lost') {
         if (clock - lastLoss > 0.75) {
           lostCount = 0;
@@ -289,16 +342,16 @@ export function createLabView(
     const spec = RIGS[g.vehicle.id];
     c.save();
     c.beginPath();
-    c.rect(0, stage.top, W, stage.bottom - stage.top);
+    c.rect(0, 0, W, stage.bottom);
     c.clip();
     const bg = (night && art.night) || art.yard;
     if (bg) {
-      const h = stage.bottom - stage.top,
+      const h = stage.bottom,
         k = Math.max((W + (g.mode === 'C' && !reduced ? 64 : 0)) / bg.width, h / bg.height);
       c.drawImage(
         bg,
         (W - bg.width * k) / 2 - (reduced ? 0 : 28 * Math.tanh(g.travel / 430)),
-        stage.top + (h - bg.height * k) * 0.6,
+        (h - bg.height * k) * 0.6,
         bg.width * k,
         bg.height * k,
       );
@@ -418,9 +471,9 @@ export function createLabView(
       }
       outline(c, selected.shape, preview.x, preview.landingY, selected.angle, 1.3 / mag);
       c.restore();
-      text(c, '接触处放大', sx + 6, sy + 9, 9, '#fff4d0');
+      text(c, '落点参考', sx + 6, sy + 9, 9, '#fff4d0');
     }
-    let status = clock < until ? notice : '';
+    let status = g.phase !== 'finished' && clock < until ? notice : '';
     if (!status && g.phase === 'ready' && g.placed) {
       const angle = g.mode === 'A' ? pose.angle : g.chassis.angle;
       if (Math.abs(angle) > 0.019) status = angle > 0 ? '偏右' : '偏左';
@@ -431,6 +484,50 @@ export function createLabView(
       box(c, (W - w) / 2, stage.top + 7, w, 25, 12, '#553625ed');
       text(c, status, W / 2, stage.top + 20, 13, '#fff0b5', 'center');
     }
+  }
+  function pausePanel() {
+    c.fillStyle = '#392b24af';
+    c.fillRect(0, 0, W, H);
+    const chooseVehicle = !g.placed;
+    const height = chooseVehicle ? 279 : 233;
+    const y = margin + (H - margin - safeBottom - height) / 2;
+    box(c, 29, y, 302, height, 18, '#fff0ce', '#88482a');
+    text(c, '已暂停', 180, y + 30, 22, '#67391f', 'center');
+    text(
+      c,
+      g.placed && g.phase !== 'finished' ? '离开后，本局不记成绩。' : '可继续装货或返回选玩法。',
+      180,
+      y + 59,
+      13,
+      '#80593d',
+      'center',
+    );
+    plaque('resume', '继续游戏', 48, y + 82, 264, 41, () => {
+      settings = null;
+      last = null;
+    });
+    control(
+      'fine',
+      fine ? '精调 · 开' : '精调 · 关',
+      48,
+      y + 130,
+      125,
+      33,
+      () => {
+        fine = !fine;
+      },
+      fine,
+    );
+    control('return', '返回选玩法', 183, y + 130, 129, 33, home);
+    if (chooseVehicle) {
+      const next =
+        VEHICLES[(VEHICLES.findIndex((v) => v.id === g.vehicle.id) + 1) % VEHICLES.length];
+      control('vehicle', '换车 · 当前' + g.vehicle.name, 48, y + 174, 264, 34, () => {
+        reset({ ...options, vehicle: next.id });
+        settings = { ...options };
+      });
+    }
+    control('exit', '退出体验', 48, y + height - 59, 264, 34, leave);
   }
   function settingsPanel() {
     c.fillStyle = '#392b24b8';
@@ -513,122 +610,177 @@ export function createLabView(
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.fillStyle = '#faecd3';
     c.fillRect(0, 0, W, H);
-    const head = margin + 80,
-      foot = H - safeBottom - 133;
-    stage = { top: head, bottom: foot, base: foot - 13 };
-    contain(c, art.logo, { x: 12, y: margin + 3, width: 94, height: 37 });
-    text(c, '装载试玩', 112, margin + 25, 12, '#996f46');
-    control('settings', '设置', 233, margin + 8, 53, 32, () => {
-      selected = null;
-      settings = { ...options };
-    });
-    control('exit', '退出', 292, margin + 8, 53, 32, exit);
+    const ended = g.phase === 'finished',
+      ready = g.phase === 'ready';
+    const foot = H - safeBottom - (ended ? 178 : 134),
+      head = margin + 107;
+    stage = { top: head, bottom: foot, base: foot - 12 };
+    playfield();
+    contain(c, art.logo, { x: 8, y: margin + 3, width: 157, height: 57 });
+    const fare = { x: 205, y: margin + 8, width: 141, height: 47, right: 346 };
+    sliced(c, art.plaque, fare, 70);
+    contain(c, art.coin, { x: 188, y: margin + 6, width: 49, height: 49 });
+    text(
+      c,
+      ended ? (g.mode === 'C' && !g.departed ? '留车货值' : '最终实收') : '暂计运费',
+      333,
+      margin + 20,
+      10,
+      '#855132',
+      'right',
+    );
+    text(c, '¥' + g.score, 334, margin + 38, 22, '#71341f', 'right');
     const empty = g.placed === 0 && !selected;
     if (empty) {
       ['A', 'C'].forEach((id, i) =>
         plaque(
           id,
           labels[id],
-          12 + i * 169,
-          margin + 43,
-          163,
-          36,
-          () => reset({ ...options, mode: id, profile: id === 'C' ? 'gentle' : options.profile }),
+          10 + i * 140,
+          margin + 63,
+          136,
+          38,
+          () => reset({ ...options, mode: id, profile: 'gentle' }),
           g.mode === id,
         ),
       );
     } else {
-      text(c, labels[g.mode] + '  ·  ' + g.vehicle.name, 14, margin + 60, 15);
-      if (g.mode === 'C') text(c, g.trip.label, 345, margin + 60, 13, '#88532f', 'right');
-    }
-    playfield();
-    const y = foot + 9,
-      ended = g.phase === 'finished',
-      ready = g.phase === 'ready';
-    text(c, ended ? '最终实收' : '暂计运费', 15, y + 5, 12, '#80593d');
-    text(c, '¥' + g.score, 77, y + 4, 19, '#9c401e');
-    text(
-      c,
-      (ended && g.departed ? '送达 ' : '已装 ') +
-        g.cargo.filter((p) => p.secured).length +
-        ' 件   ·   掉落 ' +
-        g.lost +
-        ' 件',
-      345,
-      y + 4,
-      13,
-      '#624535',
-      'right',
-    );
-    if (ended) {
-      if (g.departed)
-        text(
-          c,
-          '出发货值 ¥' + g.departureScore + '    途中及清点扣回 ¥' + g.tripDeduction,
-          16,
-          y + 38,
-          16,
-        );
-      else
-        text(
-          c,
-          (g.tipped ? '车体倾覆' : g.finishReason === 'loss' ? '掉落清点' : '主动收工') +
-            '  ·  尝试 ' +
-            g.placed +
-            ' 件',
-          16,
-          y + 38,
-          15,
-        );
-      plaque('retry', '同组货再来一次', 14, y + 77, 332, 38, () => reset(), true);
-    } else if (g.departed) {
-      const closing = g.phase === 'closing';
-      const stopping = closing && Math.abs(g.driveSpeed) > 6;
-      const status = closing
-        ? stopping
-          ? g.finishReason === 'loss'
-            ? '提前制动'
-            : '减速'
-          : g.cargoMoving
-            ? '到站 · 货物仍在晃动'
-            : '到站清点'
-        : g.driveStage;
-      const frac = Math.min(1, g.tripTime / g.tripDuration);
-      text(c, status, 15, y + 37, 17);
+      box(c, 9, margin + 66, 273, 32, 12, '#fff1cfed', '#be8854');
+      text(c, g.mode === 'C' ? g.trip.label : labels[g.mode], 19, margin + 82, 14);
       text(
         c,
-        '出发 ¥' + g.departureScore + '   扣回 ¥' + g.tripDeduction,
+        '已装 ' + g.cargo.filter((p) => p.secured).length + ' 件   ·   掉落 ' + g.lost + ' 件',
+        270,
+        margin + 82,
+        13,
+        '#714832',
+        'right',
+      );
+    }
+    plaque('settings', '暂停', 291, margin + 63, 59, 38, () => {
+      selected = null;
+      settings = { ...options };
+    });
+    const y = foot + 7;
+    const gradient = c.createLinearGradient(0, foot, 0, H);
+    gradient.addColorStop(0, '#fff6d9');
+    gradient.addColorStop(0.72, '#f7dfae');
+    gradient.addColorStop(1, '#edca90');
+    c.fillStyle = gradient;
+    c.fillRect(0, foot, W, H - foot);
+    c.fillStyle = '#ab6e3e';
+    c.fillRect(0, foot, W, 3);
+    if (ended) {
+      const delivered = g.cargo.filter((p) => p.secured).length;
+      text(
+        c,
+        g.mode === 'C' && !g.departed ? '装载结束 · 未发车' : g.departed ? '到站收据' : '收工收据',
+        15,
+        y + 13,
+        17,
+      );
+      text(
+        c,
+        (g.departed ? '送达 ' : '留车 ') + delivered + ' 件  ·  掉落 ' + g.lost + ' 件',
         345,
-        y + 37,
+        y + 13,
+        13,
+        '#795338',
+        'right',
+      );
+      if (g.departed) {
+        text(c, '出发 ¥' + g.departureScore + '    货损 −¥' + g.tripDeduction, 16, y + 40, 15);
+        const e = g.firstTripLoss;
+        if (e) {
+          const phase =
+            e.stage === 'settling'
+              ? '到站清点'
+              : e.stage === 'braking'
+                ? '制动'
+                : e.motion === '起步'
+                  ? '起步'
+                  : '运输';
+          const shift =
+            Math.abs(e.shift) >= 6 ? '相对车板向' + (e.shift < 0 ? '左' : '右') + '移，' : '';
+          text(c, phase + '时，' + e.name + shift + '最先落地。', 16, y + 65, 13);
+        }
+      } else text(c, '尝试 ' + g.placed + ' 件', 16, y + 40, 14);
+      if (receipt?.previous != null) {
+        const diff = receipt.amount - receipt.previous;
+        text(
+          c,
+          '上次实收 ¥' +
+            receipt.previous +
+            '   本次' +
+            (diff === 0 ? '持平' : (diff > 0 ? ' +¥' : ' −¥') + Math.abs(diff)),
+          16,
+          y + 88,
+          14,
+          '#854322',
+        );
+      }
+      plaque('retry', '同组货再来一次', 12, y + 105, 209, 50, () => reset());
+      plaque('new', '换一组货', 228, y + 101, 119, 29, nextGroup);
+      plaque('return', '返回选玩法', 228, y + 131, 119, 29, home);
+    } else if (g.departed) {
+      const settling = g.runState === 'settling',
+        closing = g.phase === 'closing';
+      const status = settling
+        ? g.cargoMoving
+          ? '到站 · 货物仍在晃动'
+          : '到站清点'
+        : g.runState === 'braking'
+          ? g.finishReason === 'loss'
+            ? '提前制动'
+            : '正在减速'
+          : g.driveStage;
+      text(c, status, 16, y + 17, 19);
+      text(
+        c,
+        '出发 ¥' + g.departureScore + '  ·  扣回 ¥' + g.tripDeduction,
+        346,
+        y + 18,
         13,
         '#80593d',
         'right',
       );
-      box(c, 15, y + 55, 330, 6, 3, '#e8cea2');
-      box(c, 15, y + 55, Math.max(6, 330 * frac), 6, 3, '#bd7342');
-      if (closing && g.profile !== 'original' && g.arrivalTime >= 1.5) {
-        control(
-          'observe',
-          fastReview ? '恢复原速' : '加速观察 ×3',
-          13,
-          y + 77,
-          g.arrivalLate ? 163 : 332,
-          37,
-          () => {
-            fastReview = !fastReview;
-          },
-          fastReview,
+      if (!closing) {
+        box(c, 16, y + 48, 328, 7, 3, '#ddbc8b');
+        box(
+          c,
+          16,
+          y + 48,
+          Math.max(7, 328 * Math.min(1, g.tripTime / g.tripDuration)),
+          7,
+          3,
+          '#a96534',
         );
-        if (g.arrivalLate) control('restart', '同组重试', 184, y + 77, 161, 37, () => reset());
-      } else if (g.arrivalLate) control('restart', '同组重试', 13, y + 77, 332, 37, () => reset());
-      else
+      } else
+        text(
+          c,
+          g.arrivalLate ? '本局尚未结清，放弃后不记成绩。' : '清点结束后按送达货物结算。',
+          16,
+          y + 51,
+          13,
+          '#7d5737',
+        );
+      if (g.arrivalLate) {
+        plaque('observe', '继续观察', 10, y + 76, 132, 42, () => {
+          fastReview = false;
+        });
+        plaque('restart', '放弃本局 · 同组重试', 149, y + 76, 201, 42, () => reset());
+      } else if (closing && g.arrivalTime >= 1.5) {
+        plaque('observe', fastReview ? '恢复原速' : '加速观察 ×3', 12, y + 76, 336, 42, () => {
+          fastReview = !fastReview;
+        });
+      } else
         plaque(
           'inTransit',
-          closing ? '清点完成后出收据' : '运输中…',
-          13,
-          y + 77,
-          332,
-          37,
+          closing ? '等待清点' : '运输中…',
+          12,
+          y + 76,
+          336,
+          42,
           () => {},
           false,
           false,
@@ -636,39 +788,35 @@ export function createLabView(
     } else {
       g.offers.forEach((shape, i) => {
         const x = 12 + i * 171,
-          oy = y + 20;
-        control(
-          'offer' + i,
-          '',
-          x,
-          oy,
-          165,
-          48,
-          () => select(shape),
-          selected?.shape === shape,
-          ready,
-        );
+          oy = y + 3,
+          active = selected?.shape === shape;
+        const card = { x, y: oy, width: 165, height: 66, right: x + 165 };
+        c.save();
+        if (!ready) c.globalAlpha = 0.65;
+        sliced(c, art.plaque, card, 68);
+        c.restore();
+        if (active) {
+          c.strokeStyle = '#dc8d16';
+          c.lineWidth = 2;
+          c.strokeRect(x + 5, oy + 4, 155, 57);
+        }
+        if (ready)
+          buttons.push({ id: 'offer' + i, x, y: oy, w: 165, h: 66, action: () => select(shape) });
         drawParcel(
           c,
           shape,
-          x + 33,
-          oy + 24,
+          x + 35,
+          oy + 30,
           0,
-          Math.min(48 / shape.width, 33 / shape.height),
+          Math.min(50 / shape.width, 39 / shape.height),
           1,
           1,
           false,
           appearance,
         );
-        text(c, shape.name, x + 63, oy + 14, 13, selected?.shape === shape ? '#fff2cb' : '#593724');
-        text(
-          c,
-          '¥' + shape.value,
-          x + 63,
-          oy + 34,
-          16,
-          selected?.shape === shape ? '#ffda77' : '#9b4726',
-        );
+        text(c, shape.name, x + 66, oy + 18, 14);
+        text(c, describeFreight(shape).label, x + 66, oy + 36, 11, '#8c6140');
+        text(c, '¥' + shape.value, x + 66, oy + 52, 14, '#a2461b');
       });
       control(
         'rotate',
@@ -712,7 +860,7 @@ export function createLabView(
       ['gentle', 'standard'].forEach((key, i) =>
         control(
           key,
-          TRIPS[key].label,
+          (key === 'standard' ? '进阶 · ' : '') + TRIPS[key].label,
           40 + i * 143,
           stage.top + 9,
           137,
@@ -721,8 +869,16 @@ export function createLabView(
           g.profile === key,
         ),
       );
-      box(c, 57, stage.top + 48, 246, 23, 11, '#553625dd');
-      text(c, '到站后按保留货物结算', 180, stage.top + 59, 12, '#fff2cc', 'center');
+      box(c, 12, stage.top + 48, 336, 27, 12, '#553625e8');
+      text(
+        c,
+        '装好货，再运到站。最终运费按送达货物结算。',
+        180,
+        stage.top + 61,
+        13,
+        '#fff2cc',
+        'center',
+      );
     } else if (empty) {
       box(c, 67, stage.top + 8, 226, 25, 12, '#553625df');
       text(c, '选货拖入车板 · 松手放下', 180, stage.top + 20, 13, '#fff1c4', 'center');
@@ -731,7 +887,8 @@ export function createLabView(
     }
     if (settings) {
       buttons = [];
-      settingsPanel();
+      if (internal && (!g.placed || g.phase === 'finished')) settingsPanel();
+      else pausePanel();
     }
   }
   function select(shape) {
@@ -747,7 +904,7 @@ export function createLabView(
     return buttons.find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
   }
   function down(px, py) {
-    if (gesture || press) return;
+    if (left || gesture || press) return;
     const x = px / screenRatio,
       y = py / screenRatio,
       b = hit(x, y);
@@ -809,9 +966,17 @@ export function createLabView(
     const dt = last == null ? 0 : Math.max(0, Math.min(0.1, (ms - last) / 1000));
     last = ms;
     clock += dt;
+    if (left) return;
     if (!settings) {
       stepDebt += dt * (fastReview && g.departed && g.phase === 'closing' ? 3 : 1);
-      while (stepDebt >= 1 / 60) {
+      // Keep input responsive on slow frames; never enlarge a physics step.
+      stepDebt = Math.min(stepDebt, 6 / 60);
+      const deadline = Date.now() + 9;
+      for (
+        let steps = 0;
+        stepDebt >= 1 / 60 && steps < 4 && (steps === 0 || Date.now() < deadline);
+        steps++
+      ) {
         g.step();
         stepDebt -= 1 / 60;
         inspectEvents();
@@ -854,6 +1019,8 @@ export function createLabView(
       stepDebt = 0;
     },
     destroy() {
+      left = true;
+      g.abandon();
       g.destroy();
     },
   };

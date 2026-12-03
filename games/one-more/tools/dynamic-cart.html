@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-    <title>超载危机 · 物理实验</title>
+    <title>超载危机 · 运输体验版</title>
     <style>
       * {
         box-sizing: border-box;
@@ -26,6 +26,8 @@
         height: 100%;
         display: block;
         touch-action: none;
+        --safe-top: env(safe-area-inset-top, 0px);
+        --safe-bottom: env(safe-area-inset-bottom, 0px);
       }
       p {
         position: absolute;
@@ -38,7 +40,7 @@
   </head>
   <body>
     <main>
-      <canvas aria-label="超载危机实验装载区"></canvas>
+      <canvas aria-label="超载危机装载区"></canvas>
       <p role="status">正在准备车板和货物…</p>
     </main>
     <script src="../node_modules/matter-js/build/matter.min.js"></script>
@@ -52,7 +54,7 @@
         // H5 stores the existing button sprites as CSS URLs, while the
         // native loader already supplies CanvasImageSource objects.
         await Promise.all(
-          ['plaque', 'primary'].map(async (name) => {
+          ['plaque', 'primary', 'coin'].map(async (name) => {
             const url = document.documentElement.style.getPropertyValue('--art-' + name);
             const sprite = new Image();
             sprite.src = url.slice(5, -2);
@@ -61,14 +63,27 @@
           }),
         );
         const app = createLabView(window.Matter, canvas, art, {
+          transport: new URLSearchParams(location.search).get('play') === 'transport',
+          internal: new URLSearchParams(location.search).get('internal') === '1',
           seed: new URLSearchParams(location.search).get('seed'),
           read: (key) => localStorage.getItem(key),
           exit: () => location.assign('/'),
           reduced: matchMedia('(prefers-reduced-motion:reduce)').matches,
         });
         status.remove();
-        const resize = () =>
-          app.resize(canvas.clientWidth, canvas.clientHeight, devicePixelRatio || 1);
+        window.addEventListener('pagehide', (e) => {
+          if (!e.persisted) app.destroy();
+        });
+        const resize = () => {
+          const style = getComputedStyle(canvas);
+          app.resize(
+            canvas.clientWidth,
+            canvas.clientHeight,
+            devicePixelRatio || 1,
+            parseFloat(style.getPropertyValue('--safe-top')) || 0,
+            parseFloat(style.getPropertyValue('--safe-bottom')) || 0,
+          );
+        };
         new ResizeObserver(resize).observe(canvas);
         resize();
         let finger = null;
@@ -107,7 +122,7 @@
         }
         requestAnimationFrame(frame);
       } catch (error) {
-        status.textContent = '实验加载失败，请刷新重试';
+        status.textContent = '游戏加载失败，请刷新重试';
         console.error(error);
       }
     </script>

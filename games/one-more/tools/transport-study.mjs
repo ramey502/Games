@@ -16,11 +16,12 @@ export function trial(
     style = 'rotate',
     limit = 4,
     observationSeconds = 60,
+    rules,
   },
   adjust,
   trace,
 ) {
-  const g = createCartLab(Matter, { vehicle, seed, version, profile, mode });
+  const g = createCartLab(Matter, { vehicle, seed, version, profile, mode, rules });
   const row = { vehicle, seed, version, profile, mode, style, limit };
   try {
     while (g.phase === 'ready' && g.placed < limit) {
