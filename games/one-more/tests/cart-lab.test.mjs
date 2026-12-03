@@ -278,7 +278,16 @@ test('crossing, parking and billing occur in order on a normal four-piece trip',
 
 test('a loss-triggered stop remains interrupted after coasting past the fixed line', async () => {
   const { trial } = await import('../tools/transport-study.mjs');
-  const r = trial({ vehicle: 'flatbed', seed: 0, profile: 'gentle', style: 'tower', limit: 12 });
+  let crossedAt, interruptedAt;
+  const r = trial(
+    { vehicle: 'flatbed', seed: 43, profile: 'standard', style: 'rotate', limit: 10 },
+    null,
+    (g) => {
+      if (g.route.crossed) crossedAt ??= g.elapsed;
+      if (g.route.interrupted) interruptedAt ??= g.elapsed;
+    },
+  );
+  assert.ok(interruptedAt < crossedAt);
   assert.ok(r.finished && r.delivery.crossed);
   assert.equal(r.delivery.interruption, 'loss');
   assert.equal(r.delivery.outcome, 'interrupted');
