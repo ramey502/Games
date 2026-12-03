@@ -1273,7 +1273,7 @@ test('product navigation preserves the playing world on pause and returns each r
 });
 
 test('station records keep the retained amount separate from each versioned arrived best', async () => {
-  const { transportRecords } = await import('../src/station.mjs');
+  const { createLocalStationServices } = await import('../src/station-services.mjs');
   const base = 'one-more-transport-preview-v1/play014.1/C/trolley/0/2/B1/gentle/finish1';
   const saved = new Map([
     [base, JSON.stringify({ amount: 76, last: 16 })],
@@ -1281,13 +1281,29 @@ test('station records keep the retained amount separate from each versioned arri
     [base.replace('gentle', 'standard'), { amount: 0 }],
     [base.replace('finish1', 'invalid'), 'malformed'],
   ]);
-  const rows = transportRecords([...saved.keys()], (key) => saved.get(key));
+  const services = createLocalStationServices({
+    p3: { flags: {} },
+    storage: { keys: () => [...saved.keys()], read: (key) => saved.get(key) },
+  });
+  const rows = services.records.trips();
   assert.equal(rows.length, 3);
   assert.deepEqual(
     rows.map((row) => row.retained),
     [false, true, false],
   );
-  assert.match(rows[0].title, /最佳实收 ¥76/);
-  assert.match(rows[1].title, /保留 ¥106/);
-  assert.match(rows[2].title, /标准 · 最佳实收 ¥0/);
+  assert.deepEqual(rows.map((r) => r.amount), [76, 106, 0]);
+  assert.equal(rows[2].profile, 'standard');
+});
+
+test('unavailable transport storage leaves other station services usable', async () => {
+  const { createLocalStationServices } = await import('../src/station-services.mjs');
+  const career = { snapshot: { preferred: { vehicle: 'trolley' } } };
+  const p3 = { flags: { cosmeticsEnabled: true }, mon: {}, live: {} };
+  for (const keys of [() => undefined, () => [null], () => { throw Error('storage unavailable'); }]) {
+    const services = createLocalStationServices({ career, p3, storage: { keys } });
+    assert.deepEqual(services.records.trips(), []);
+    assert.equal(services.profile, career);
+    assert.equal(services.activities, p3.live);
+    assert.equal(services.inventory, p3.mon);
+  }
 });

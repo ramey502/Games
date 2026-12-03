@@ -1,10 +1,3 @@
-import { VEHICLES } from './routes.mjs';
-import { canUseVehicle } from './career.mjs';
-import { COSMETICS } from './cosmetic-catalog.mjs';
-import { skillCards } from './skill-challenges.mjs';
-import { currentFriendSeed, dailyOrder, friendOrder, ROUNDS } from './hauling-challenges.mjs';
-import { transportOrders } from './transport-orders.mjs';
-
 export const pages = Object.freeze({
   home: '主大厅',
   'classic-game': '经典装载',
@@ -28,44 +21,26 @@ export const tabs = [
 const runPages = new Set(['classic-game', 'classic-result', 'transport-game', 'transport-result']);
 const status = { locked: '未达成', ready: '可领取', claimed: '已领取' };
 
-export function transportRecords(keys, read) {
-  const rows = [];
-  for (const key of keys) {
-    const [prefix, rule, mode, vehicle, seed, supply, model, profile, route, outcome, ...extra] =
-      key.split('/');
-    const car = VEHICLES.find((v) => v.id === vehicle);
-    if (
-      prefix !== 'one-more-transport-preview-v1' ||
-      mode !== 'C' ||
-      !car ||
-      !/^\d+$/.test(seed) ||
-      !route ||
-      extra.length ||
-      (outcome && outcome !== 'retained')
-    )
-      continue;
-    try {
-      const raw = read(key);
-      const record = typeof raw === 'string' ? JSON.parse(raw) : raw;
-      const amount = outcome ? record?.last : record?.amount;
-      if (!Number.isSafeInteger(amount) || amount < 0) continue;
-      const kind = { gentle: '平缓', standard: '标准' }[profile] ?? profile;
-      rows.push({
-        title: car.name + ' · ' + kind + (outcome ? ' · 保留 ¥' : ' · 最佳实收 ¥') + amount,
-        detail: '货组 ' + seed + ' · ' + [rule, '供货' + supply, model, route].join(' / '),
-        vehicle,
-        profile,
-        retained: !!outcome,
-      });
-    } catch {
-      /* A damaged record does not hide the rest of the shelf. */
-    }
-  }
-  return rows;
-}
-
 export function createStation(host) {
-  const { career, records, haulingRecords, skillRecords, p3, sound } = host;
+  const { services, sound } = host;
+  const { profile: career, activities, inventory, config: catalog } = services;
+  const {
+    classic: records,
+    hauling: haulingRecords,
+    skills: skillRecords,
+    trips,
+  } = services.records;
+  const {
+    vehicles,
+    cosmetics,
+    rounds,
+    canUseVehicle,
+    skillCards,
+    dailyOrder,
+    friendOrder,
+    currentFriendSeed,
+    transportOrders,
+  } = catalog;
   let stack = [{ id: 'home' }];
   let modal = null,
     notice = '',
@@ -211,7 +186,7 @@ export function createStation(host) {
     if (kind === 'daily' || kind === 'friend') {
       const order = p.order;
       title = kind === 'daily' ? '每日搬运单' : '好友同货';
-      description = '经典推车 · 固定货组 · 最多 ' + ROUNDS + ' 件';
+      description = '经典推车 · 固定货组 · 最多 ' + rounds + ' 件';
       list.push(
         info(
           '按最终实收比较',
@@ -275,16 +250,16 @@ export function createStation(host) {
         action(
           '车辆 · ' + car.name,
           () => {
-            const usable = VEHICLES.filter((v) => canUseVehicle(career.snapshot, v.id));
+            const usable = vehicles.filter((v) => canUseVehicle(career.snapshot, v.id));
             p.vehicle = usable[(usable.indexOf(car) + 1) % usable.length].id;
             changed();
           },
           '点按切换已解锁车辆',
         ),
       );
-      const groups = host
-        .trips()
-        .filter((r) => r.vehicle === car.id && r.profile === p.profile && !r.retained);
+      const groups = trips().filter(
+        (r) => r.vehicle === car.id && r.profile === p.profile && !r.retained,
+      );
       list.push(
         info(
           '初始货组 · 可同组重试',
@@ -310,7 +285,7 @@ export function createStation(host) {
           ),
         );
     } else {
-      const token = p3.live.start(kind);
+      const token = activities.start(kind);
       title = token?.title ?? '活动已结束';
       description = token?.description ?? '返回活动中心查看本期目标';
       eligible = !!token;
@@ -327,10 +302,10 @@ export function createStation(host) {
     const p = current(),
       state = career.snapshot;
     const car =
-      VEHICLES.find((v) => v.id === (p.vehicle ?? state.preferred.vehicle)) ?? VEHICLES[0];
-    const owned = VEHICLES.filter((v) => canUseVehicle(state, v.id));
-    const collected = COSMETICS.filter((c) => p3.mon.hasEntitlement(c.cosmeticId));
-    const sections = () => p3.live.sections();
+      vehicles.find((v) => v.id === (p.vehicle ?? state.preferred.vehicle)) ?? vehicles[0];
+    const owned = vehicles.filter((v) => canUseVehicle(state, v.id));
+    const collected = cosmetics.filter((c) => inventory.hasEntitlement(c.cosmeticId));
+    const sections = () => activities.sections();
     const today = haulingRecords.today();
     const daily = () => setup('daily', { order: dailyOrder() });
     const data = { title: pages[p.id], list: [] },
@@ -384,7 +359,7 @@ export function createStation(host) {
           ),
           action('技巧训练', () => setup('skill'), '练习搭桥、旋转和稳稳送达', 'weekly'),
         );
-        if (host.transport)
+        if (catalog.transportEnabled)
           list.push(
             action('运输挑战', () => setup('transport'), '平缓运输推荐 · 标准运输进阶', 'cargo'),
           );
@@ -397,7 +372,7 @@ export function createStation(host) {
         return challengeModel(p, car);
       case 'garage':
         data.description = '已解锁 ' + owned.length + '/4 辆 · 累计运费 ¥' + state.total;
-        for (const v of VEHICLES)
+        for (const v of vehicles)
           list.push({
             ...action(
               v.name,
@@ -415,7 +390,7 @@ export function createStation(host) {
         data.title = car.name;
         data.description = car.subtitle;
         data.hero = car;
-        const equipped = p3.mon.equipped(car.id).vehicle;
+        const equipped = inventory.equipped(car.id).vehicle;
         const id = p.skin ?? equipped;
         data.skin = id;
         if (owned.includes(car))
@@ -426,9 +401,9 @@ export function createStation(host) {
             }),
           );
         else list.push(info('车辆尚未解锁', '累计运费 ¥' + state.total + ' / ¥' + car.unlockAt));
-        if (p3.flags.cosmeticsEnabled) {
-          for (const item of COSMETICS.filter((c) => c.category === 'vehicle')) {
-            const has = p3.mon.hasEntitlement(item.cosmeticId);
+        if (catalog.cosmeticsEnabled) {
+          for (const item of cosmetics.filter((c) => c.category === 'vehicle')) {
+            const has = inventory.hasEntitlement(item.cosmeticId);
             list.push(
               action(
                 (id === item.cosmeticId ? '✓ ' : '') + item.displayName,
@@ -446,11 +421,11 @@ export function createStation(host) {
               ),
             );
           }
-          if (owned.includes(car) && p3.mon.hasEntitlement(id) && id !== equipped)
+          if (owned.includes(car) && inventory.hasEntitlement(id) && id !== equipped)
             list.push(
               action(
                 '装备此外观',
-                () => resultAction(p3.mon.equipCosmetic(id, car.id), '已装备'),
+                () => resultAction(inventory.equipCosmetic(id, car.id), '已装备'),
                 '',
                 null,
                 true,
@@ -461,7 +436,7 @@ export function createStation(host) {
             action('恢复默认外观', () =>
               confirm('恢复这辆车的默认搭配？', () => {
                 p.skin = undefined;
-                resultAction(p3.mon.restoreDefaults(car.id), '已恢复默认搭配');
+                resultAction(inventory.restoreDefaults(car.id), '已恢复默认搭配');
               }),
             ),
           );
@@ -496,30 +471,46 @@ export function createStation(host) {
             row.status === 'ready'
               ? () =>
                   confirm('领取' + row.rewardLabel + '？', () => {
-                    output(p3.live.claim(row.id).message);
+                    output(activities.claim(row.id).message);
                   })
               : undefined;
           list.push({ label: row.title, detail, reward, run: claim, controlLabel: reward });
           if (row.canStart) list.push(action('挑战准备', () => setup(section.id), row.description));
           if (row.canShare)
-            list.push(action('分享本周战绩', () => host.share(p3.live.weeklyShare())));
+            list.push(action('分享本周战绩', () => host.share(activities.weeklyShare())));
         }
         break;
       }
       case 'records': {
         data.description = '本机纪录 · 按玩法与车辆分别展示';
-        for (const v of VEHICLES)
+        for (const v of vehicles)
           list.push(
             info(v.name, records.best(v.id) ? '经典最佳 ¥' + records.best(v.id) : '暂无经典成绩'),
           );
-        const trips = host.trips();
+        const transportRows = trips();
         for (const [retained, title] of [
           [false, '运输 · 正常送达'],
           [true, '运输 · 未完成配送'],
         ]) {
-          const rows = trips.filter((r) => r.retained === retained);
+          const rows = transportRows.filter((r) => r.retained === retained);
           list.push(info(title, rows.length ? '按同车、同组、同规则分别记录' : '暂无记录'));
-          for (const row of rows) list.push(info(row.title, row.detail));
+          for (const row of rows) {
+            const vehicle = vehicles.find((v) => v.id === row.vehicle);
+            const profile = { gentle: '平缓', standard: '标准' }[row.profile] ?? row.profile;
+            list.push(
+              info(
+                vehicle.name +
+                  ' · ' +
+                  profile +
+                  (retained ? ' · 保留 ¥' : ' · 最佳实收 ¥') +
+                  row.amount,
+                '货组 ' +
+                  row.seed +
+                  ' · ' +
+                  [row.rule, '供货' + row.supply, row.model, row.route].join(' / '),
+              ),
+            );
+          }
         }
         for (const s of skillCards(state, skillRecords.get))
           list.push(

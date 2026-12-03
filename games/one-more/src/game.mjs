@@ -44,7 +44,8 @@ import { transportPreviewEnabled } from './p3-flags.mjs';
 import { createP3Runtime } from './p3-runtime.mjs';
 import { mountP3Panel } from './p3-browser.mjs';
 import { resolveYard } from './cosmetic-art.mjs';
-import { createStation, transportRecords } from './station.mjs';
+import { createLocalStationServices } from './station-services.mjs';
+import { createStation } from './station.mjs';
 import { createStationView } from './station-view.mjs';
 let station, stationSurface, ride, shopVehicle;
 const $ = (id) => document.getElementById(id);
@@ -1148,20 +1149,15 @@ suspendIfNeeded();
 $('app').classList.remove('loading');
 $('app').setAttribute('aria-busy', 'false');
 station = createStation({
-  career,
-  haulingRecords,
-  skillRecords,
-  p3,
-  records,
+  services: createLocalStationServices({
+    career, records, haulingRecords, skillRecords, p3,
+    transportEnabled: transportPreviewEnabled,
+    storage: {
+      keys: () => Object.keys(localStorage),
+      read: (key) => localStorage.getItem(key),
+    },
+  }),
   sound,
-  transport: transportPreviewEnabled,
-  trips: () => {
-    try {
-      return transportRecords(Object.keys(localStorage), (key) => localStorage.getItem(key));
-    } catch {
-      return [];
-    }
-  },
   ride: () => ride,
   changed: syncStation,
   async start(config) {

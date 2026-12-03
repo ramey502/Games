@@ -1,24 +1,24 @@
-import { createStation, transportRecords } from '../src/station.mjs';
+import { createLocalStationServices } from '../src/station-services.mjs';
+import { createStation } from '../src/station.mjs';
 import { createStationView } from '../src/station-view.mjs';
 import { freshSeed } from '../src/challenge.mjs';
 
 export function installStation(app, art) {
   const { career, records, haulingRecords, skillRecords, p3, sound, wx } = app;
   const nav = createStation({
-    career,
-    records,
-    haulingRecords,
-    skillRecords,
-    p3,
+    services: createLocalStationServices({
+      career,
+      records,
+      haulingRecords,
+      skillRecords,
+      p3,
+      transportEnabled: !!app.transportFactory,
+      storage: {
+        keys: () => wx.getStorageInfoSync().keys,
+        read: (key) => wx.getStorageSync(key),
+      },
+    }),
     sound,
-    transport: !!app.transportFactory,
-    trips: () => {
-      try {
-        return transportRecords(wx.getStorageInfoSync().keys, (key) => wx.getStorageSync(key));
-      } catch {
-        return [];
-      }
-    },
     start(config) {
       if (config.kind === 'transport') {
         app.openProductTransport(config);
