@@ -183,8 +183,8 @@ export function vehiclePreview(vehicle) {
     : { center: 180, width: vehicle.deckWidth + 32, height: vehicle.id === 'trolley' ? 124 : 110 };
 }
 
-export function drawVehicle(ctx, vehicle, appearance = loadout(vehicle?.id)) {
-  drawStyledVehicle(ctx, vehicle, appearance, DECK_Y, drawBaseVehicle);
+export function drawVehicle(ctx, vehicle, appearance = loadout(vehicle?.id), pose) {
+  drawStyledVehicle(ctx, vehicle, appearance, DECK_Y, drawBaseVehicle, pose);
 }
 
 function drawBaseVehicle(ctx, vehicle) {
@@ -468,7 +468,7 @@ export function createRenderer(canvas, gameGetter, selectedGetter, environment =
     const preview = vehiclePreview(vehicle);
     ctx.ellipse(
       preview.center,
-      DECK_Y + 48,
+      pose.y,
       preview.width / 2,
       8,
       0,
@@ -697,7 +697,7 @@ export function createRenderer(canvas, gameGetter, selectedGetter, environment =
       }
       ctx.save();
       ctx.translate(0, bob);
-      drawVehicle(ctx, game.vehicle);
+      drawVehicle(ctx, game.vehicle, loadout(game.vehicle.id), pose);
       ctx.restore();
       for (const p of cargo) {
         const { x, y, angle } = parcelPose(p);

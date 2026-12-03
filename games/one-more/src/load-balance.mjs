@@ -5,13 +5,13 @@ const MAX_TILT = (8 * Math.PI) / 180;
 const BASE_MASS = 1.2;
 const CONTACT_MARGIN = 0.7;
 
-// These points follow the sprite's tire tread. They anchor the display to the
-// floor only. Load calculations use the actual deck and rail collision bodies.
-const groundAnchors = {
-  trolley: [127, 242, 461],
-  flatbed: [111, 267, 460],
-  tricycle: [99, 388, 460],
-  shortbed: [74, 274, 461],
+// Wheel centers, tread baseline and first rubber row below the rim in the rendered artwork.
+// The cab on the tricycle extends beyond the collision deck.
+const tireGeometry = {
+  trolley: { left: 129, right: 231, floor: 462, cut: 451 },
+  flatbed: { left: 103, right: 248, floor: 457, cut: 450 },
+  tricycle: { left: 108, right: 369, floor: 463, cut: 458 },
+  shortbed: { left: 77, right: 277, floor: 470, cut: 461 },
 };
 
 export function loadMoment(game, Query, cargo = game.cargo) {
@@ -57,8 +57,19 @@ export function loadMoment(game, Query, cargo = game.cargo) {
 }
 
 export function tiltPose(vehicle, angle) {
-  const [left, right, floor] = groundAnchors[vehicle.id];
-  return { x: angle < 0 ? left : right, y: floor, angle };
+  const { left, right, floor, cut } = tireGeometry[vehicle.id];
+  const loadedRight = angle > 0;
+  const response = Math.min(1, Math.abs(angle) / MAX_TILT);
+  const compression = 0.76 * response * (1.6 - 0.6 * response);
+  const depth = (floor - cut) * compression;
+  // Rotate the rigid deck about the unloaded contact. Compress the loaded
+  // tread by wheelbase * tan(pitch) so its bottom stays on that same floor.
+  const pitch = Math.sign(angle) * Math.atan(depth / (right - left));
+  return {
+    x: loadedRight ? left : right, y: floor, angle: pitch,
+    loadedRight, split: Math.round((left + right) / 2), cut,
+    tireScale: 1 - compression,
+  };
 }
 
 export function rotatePoint({ x, y }, pose, inverse = false) {

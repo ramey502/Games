@@ -113,7 +113,8 @@ function styledVehicle(vehicle, appearance, deckY, baseDraw) {
   c.translate(-left, -top);
   baseDraw(c, vehicle);
   const rgb = paint[appearance.vehicle];
-  const pixels = c.getImageData?.(0, 0, canvas.width, canvas.height);
+  const needsTint = rgb || appearance.wheel || appearance.handle;
+  const pixels = needsTint && c.getImageData?.(0, 0, canvas.width, canvas.height);
   if (pixels?.data) {
     const data = pixels.data;
     for (let i = 0; i < data.length; i += 4) {
@@ -155,14 +156,32 @@ function styledVehicle(vehicle, appearance, deckY, baseDraw) {
   styled.set(key, result);
   return result;
 }
-export function drawStyledVehicle(ctx, vehicle, appearance, deckY, baseDraw) {
+export function drawStyledVehicle(ctx, vehicle, appearance, deckY, baseDraw, pose) {
   if (
     !vehicle ||
-    (!paint[appearance.vehicle] && !appearance.wheel && !appearance.handle && !appearance.decal)
+    (!pose?.angle && !paint[appearance.vehicle] && !appearance.wheel && !appearance.handle && !appearance.decal)
   ) {
     baseDraw(ctx, vehicle);
     return;
   }
   const image = styledVehicle(vehicle, appearance, deckY, baseDraw);
-  ctx.drawImage(image.canvas, image.left, image.top, image.width, image.height);
+  const { canvas, left, top, width, height } = image;
+  if (!pose?.angle) {
+    ctx.drawImage(canvas, left, top, width, height);
+    return;
+  }
+  // All source slices share the same cached paint and wheel decorations.
+  // Their join crosses transparent space between the two wheels.
+  const split = pose.split - left, cut = pose.cut - top;
+  const loadedX = pose.loadedRight ? split : 0;
+  const loadedWidth = pose.loadedRight ? width - split : split;
+  const otherX = pose.loadedRight ? 0 : split;
+  const otherWidth = width - loadedWidth;
+  const pixels = canvas.width / width;
+  const lowerHeight = height - cut;
+  ctx.drawImage(canvas, 0, 0, canvas.width, cut * pixels, left, top, width, cut);
+  ctx.drawImage(canvas, otherX * pixels, cut * pixels, otherWidth * pixels, lowerHeight * pixels,
+    left + otherX, pose.cut, otherWidth, lowerHeight);
+  ctx.drawImage(canvas, loadedX * pixels, cut * pixels, loadedWidth * pixels, lowerHeight * pixels,
+    left + loadedX, pose.cut, loadedWidth, lowerHeight * pose.tireScale);
 }

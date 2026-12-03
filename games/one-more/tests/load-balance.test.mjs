@@ -84,5 +84,23 @@ test('tilt has distinct bounded states and its projection is invertible around t
   assert.ok(Math.hypot(inverse.x - point.x, inverse.y - point.y) < 1e-7);
   assert.deepEqual(rotatePoint(pose, pose), { x: pose.x, y: pose.y });
   const opposite = tiltPose(vehicle, -right.angle);
-  assert.ok(opposite.x < pose.x);
+  assert.ok(opposite.x > pose.x);
+});
+
+test('both tire bottoms stay grounded and only the loaded tread compresses', () => {
+  for (const id of ['trolley', 'flatbed', 'tricycle', 'shortbed']) {
+    const vehicle = { id };
+    const neutral = tiltPose(vehicle, 0);
+    assert.equal(neutral.tireScale, 1);
+    for (const response of [-0.14, -0.04, 0.04, 0.14]) {
+      const pose = tiltPose(vehicle, response);
+      const loadedX = tiltPose(vehicle, -response).x;
+      assert.equal(pose.loadedRight, response > 0);
+      assert.ok(pose.tireScale > 0.2 && pose.tireScale < 1);
+      const treadY = pose.cut + (pose.y - pose.cut) * pose.tireScale;
+      assert.ok(Math.abs(rotatePoint({ x: loadedX, y: treadY }, pose).y - pose.y) < 1e-8);
+      assert.equal(rotatePoint({ x: pose.x, y: pose.y }, pose).y, pose.y);
+      assert.ok(rotatePoint({ x: loadedX, y: pose.cut }, pose).y > pose.cut);
+    }
+  }
 });
