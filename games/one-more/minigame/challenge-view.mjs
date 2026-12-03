@@ -50,8 +50,9 @@ export function centerLayout(layout, page) {
       controls[key] = rect(r.x + 5, r.bottom - 45, r.width - 10, 44);
       return r;
     });
-    controls.close = pair(footer, 0);
-    controls.history = pair(footer, 1);
+    const third = (contentWidth - 12) / 3;
+    for (const [i, key] of ['close', 'orders', 'history'].entries())
+      controls[key] = rect(panel.x + 14 + i * (third + 6), footer, third, 44);
   } else if (page === 'invite') {
     controls.accept = main(footer - 50);
     controls.home = main(footer);
@@ -83,6 +84,7 @@ export function renderChallengeCenter(ctx, art, app) {
   const w = panel.width - 30;
   const labels = {
     close: '返回搬运站',
+    orders: '运输订单',
     history: '历史成绩',
     home: '返回挑战中心',
     accept: '接受挑战',

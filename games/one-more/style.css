@@ -1474,3 +1474,11 @@ progress[hidden],
   box-shadow: none;
 }
 #p3-screen button:focus-visible { outline: 3px solid #974e18; outline-offset: -3px; }
+
+#result-rewards {
+  color: #395c39;
+  background: #fff4cd;
+  border: 1px solid #ba9c63;
+  border-radius: 8px;
+  padding: 5px 10px;
+}

@@ -45,7 +45,7 @@ test('expanded supply is repeatable, staged by vehicle, and never pairs two spec
       const appeared = new Set(sequence.flat());
       for (const item of appeared) all.add(item);
       if (id === 'trolley')
-        assert.deepEqual([...appeared].sort(), ['flat', 'long', 'pot', 'square']);
+        assert.deepEqual([...appeared].sort(), ['basket', 'flat', 'long', 'pot', 'square']);
       if (id === 'flatbed' || id === 'tricycle')
         assert.ok(appeared.has('stool') && appeared.has('basket'));
       if (id === 'shortbed')
@@ -192,4 +192,31 @@ test('order badges preserve counts separately and report a failed save', () => {
   assert.match(orderReceipt({ order, completed: true }, unavailable).text, /徽章暂未保存/);
   assert.equal(unavailable.get('wide'), 2);
   assert.equal(createOrderRecords(storage).get('wide'), 1);
+});
+
+test('classic free supply v2 preserves the opening and pins order continuations to v1', () => {
+  const sequence = game => {
+    const pairs = Array.from({ length: 18 }, (_, i) => {
+      game.placed = i;
+      return game.offers.map(item => item.id);
+    });
+    game.destroy();
+    return pairs;
+  };
+  for (const seed of [0, 13, 27, 43, 81]) {
+    const options = { vehicle: 'trolley' };
+    const legacy = sequence(createLoadingGame(Matter, seed, { ...options, supplyVersion: 1 }));
+    const current = sequence(createLoadingGame(Matter, seed, options));
+    assert.deepEqual(current.slice(0, 4), legacy.slice(0, 4));
+    const mix = pairs => pairs.slice(4, 10).filter(pair => pair.some(id => ['basket', 'pot'].includes(id)));
+    assert.equal(mix(legacy).length, 1);
+    assert.equal(mix(current).length, 3);
+    const order = createLoadingGame(Matter, seed, options, 'mixed');
+    assert.equal(order.supplyVersion, 1);
+    const frozen = createGame(Matter, seed, {
+      ...options, expandedFreight: true, supplyVersion: 1,
+      orderOffers: [['square','flat'],['stool','small'],['basket','flat'],['pot','small']].map(pair => pair.map(freight)),
+    });
+    assert.deepEqual(sequence(order), sequence(frozen));
+  }
 });

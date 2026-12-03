@@ -41,7 +41,7 @@ function describe(config, now) {
   const selected = config.slots
     ? Array.from(
         { length: Math.min(config.slots, all.length) },
-        (_, i) => all[(cycle + i) % all.length],
+        (_, i) => all[((cycle + i) % all.length + all.length) % all.length],
       )
     : all;
   const weekday = (new Date(chinaDate(now) + 'T00:00:00Z').getUTCDay() + 6) % 7;

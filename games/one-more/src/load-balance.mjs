@@ -102,7 +102,7 @@ export function balanceNotice(level, angle) {
   return level === 'critical'
     ? {
         kind: 'lean-critical',
-        lines: [`整车重心偏${side} · 接近支撑边缘`, '可以收工，或调整下一件'],
+        lines: [`载荷明显偏${side}`, '可以收工，或调整下一件'],
       }
-    : { kind: 'leaning', lines: [`整车重心偏${side}`] };
+    : { kind: 'leaning', lines: [`载荷偏${side}`] };
 }

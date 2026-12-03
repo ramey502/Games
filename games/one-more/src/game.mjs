@@ -56,7 +56,10 @@ if (!window.Matter) {
   throw new Error('Matter.js did not load');
 }
 try {
-  p3Art = await loadArt();
+  p3Art = await loadArt(() => {
+    updateAppearance();
+    surface.draw();
+  });
 } catch (error) {
   showLoadFailure();
   throw error;
@@ -167,7 +170,7 @@ const surface = mountP3Panel(p3.panel, p3Art, () => {
   updateAppearance();
   if (dispatch) updateDispatch();
 });
-for (const [id, kind] of [['p3-live-open','live'], ['p3-garage-open','mon']]) {
+for (const [id, kind] of [['p3-live-open','live'], ['p3-garage-open','mon'], ['result-rewards','live']]) {
   const button = $(id);
   button.addEventListener('pointerdown', event => event.stopPropagation());
   button.addEventListener('click', () => {
@@ -380,21 +383,7 @@ function updateDrag(event) {
     clientX: event.clientX,
     clientY: event.clientY,
   };
-  const point = renderer.worldPoint(event.clientX, event.clientY, 44);
-  const visibleTop = renderer.worldPoint(event.clientX, rect.top + 49).y;
-  const height =
-    Math.abs(Math.cos(selected.angle)) * selected.shape.height +
-    Math.abs(Math.sin(selected.angle)) * selected.shape.width;
-  const width =
-    Math.abs(Math.cos(selected.angle)) * selected.shape.width +
-    Math.abs(Math.sin(selected.angle)) * selected.shape.height;
-  const y = Math.max(visibleTop + height / 2, point.y);
-  const pos = game.placement(
-    selected.shape,
-    renderer.clampDragX(point.x, width, y, height),
-    y,
-    selected.angle,
-  );
+  const pos = renderer.heldPlacement(selected, event.clientX, event.clientY);
   selected.x = pos.x;
   selected.y = pos.y;
   selected.dragging = true;
@@ -480,15 +469,7 @@ function rotate() {
   sound.unlock();
   selected.angle += Math.PI / 2;
   selected.turns++;
-  const width =
-    Math.abs(Math.cos(selected.angle)) * selected.shape.width +
-    Math.abs(Math.sin(selected.angle)) * selected.shape.height;
-  const pos = game.placement(
-    selected.shape,
-    renderer.clampDragX(selected.x, width),
-    selected.y,
-    selected.angle,
-  );
+  const pos = renderer.heldPlacement(selected);
   selected.x = pos.x;
   selected.y = pos.y;
   if (selected.dragging && gestureStart?.point) updateDrag(gestureStart.point);
@@ -539,8 +520,10 @@ function showResult() {
   $('result-loss-detail').textContent = lossDetails(freight);
   $('result-record').textContent = `¥${resultProgress.after.total}`;
   const order = orderReceipt(transportProgress(game, window.Matter), orderRecords);
-  p3.settle(runId, null, null, order?.completed);
+  const earnedGoals = p3.settle(runId, null, null, order?.completed);
   const objective = order ?? p3.live.challengeResult(p3.challenge, game);
+  $('result-rewards').hidden = !!objective || !earnedGoals.length;
+  $('result-rewards').textContent = '查看本局奖励 · ' + earnedGoals.length + ' 项';
   $('result-order').hidden = !objective;
   $('result-order').textContent = objective?.text ?? '';
   $('result-order').classList.toggle('complete', !!objective?.completed);
@@ -598,7 +581,7 @@ function restart(
   game.destroy();
   p3.begin(liveToken);
   skill = next;
-  game = skill?.game ?? createLoadingGame(window.Matter, seed, options, order);
+  game = skill?.game ?? createLoadingGame(window.Matter, seed, liveToken ? { ...options, supplyVersion: 1 } : options, order);
   skillResult = null;
   skillSelection = null;
   showCenter(null);
@@ -717,14 +700,18 @@ function startDispatch(order = null) {
   restart(freshSeed(game.seed), dispatch, null, order);
 }
 $('dispatch-start').addEventListener('click', () => startDispatch());
-$('dispatch-orders').addEventListener('click', () => {
+let ordersFromCenter = false;
+$('dispatch-orders').addEventListener('click', () => openOrders(false));
+function openOrders(fromCenter) {
   if ($('dispatch-orders').disabled) return;
+  ordersFromCenter = fromCenter;
+  $('transport-close').textContent = fromCenter ? '返回挑战中心' : '返回车库';
   orderSelection = null;
   $('dispatch').inert = true;
   $('transport-board').hidden = false;
   renderTransportBoard();
   $('transport-list').firstElementChild.focus({ preventScroll: true });
-});
+}
 function renderTransportBoard() {
   const vehicle = vehicleCards(career.snapshot, records.best).find(({ id }) => id === dispatch.vehicle);
   $('transport-vehicle').textContent = `${vehicle.name} · ${loadingProfile(vehicle).intro}`;
@@ -762,7 +749,11 @@ $('transport-start').addEventListener('click', () => {
 $('transport-close').addEventListener('click', () => {
   $('transport-board').hidden = true;
   $('dispatch').inert = false;
-  $('dispatch-orders').focus({ preventScroll: true });
+  if (ordersFromCenter) {
+    dispatch = null;
+    $('dispatch').hidden = true;
+    showCenter('home');
+  } else $('dispatch-orders').focus({ preventScroll: true });
 });
 function updateOrderHud() {
   const hud = $('transport-hud');
@@ -857,7 +848,10 @@ function openCenter() {
 function startChallenge(challenge) {
   if (!skill) {
     if (game.placed) return;
-    freeRun = { seed: game.seed, options: setupOptions(game), selected, order: game.transportOrder?.id ?? null };
+    freeRun = {
+      seed: game.seed, options: setupOptions(game), selected,
+      order: game.transportOrder?.id ?? null, liveToken: p3.challenge,
+    };
   }
   restart(game.seed, freeRun.options, challenge);
 }
@@ -866,6 +860,10 @@ function useCenter(action) {
     if (centerPage === 'invalid' || centerPage === 'invite') invitation = null;
     showCenter(null);
     $('challenge-open').focus({ preventScroll: true });
+  } else if (action === 'orders') {
+    showCenter(null);
+    openDispatch();
+    openOrders(true);
   } else if (action === 'training') {
     showCenter(null);
     skillSelection = 'bridge';
@@ -935,7 +933,7 @@ function finishSkill() {
 function leaveSkill() {
   if (!skill || !freeRun || activePointer !== null) return;
   const previous = freeRun;
-  restart(previous.seed, previous.options, null, previous.order);
+  restart(previous.seed, previous.options, null, previous.order, previous.liveToken);
   freeRun = null;
   if (previous.selected) {
     selected = previous.selected;

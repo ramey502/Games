@@ -69,7 +69,9 @@ export function createLoadingGame(Matter, seed, options, orderId = null) {
     ],
   }[order?.id];
   const orderOffers = pairs?.map((pair) => pair.map(freight));
-  const game = createGame(Matter, seed, { ...options, expandedFreight: true, orderOffers });
+  const supplyVersion = order ? 1 : options.supplyVersion ?? 2;
+  const game = createGame(Matter, seed, { ...options, expandedFreight: true, orderOffers, supplyVersion });
+  game.supplyVersion = supplyVersion;
   game.transportOrder = order;
   game.loadBalance = true;
   return game;

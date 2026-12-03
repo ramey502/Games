@@ -16,7 +16,7 @@ export function centerCards(records, invitation, skills) {
   return [
     {
       id: 'daily',
-      title: '今日搬运单',
+      title: '每日搬运单',
       subtitle: `${chinaDate()} · 每日固定序列`,
       detail: today
         ? `最佳 ${scoreText(today.best.score)} · 已挑战 ${today.count} 次`

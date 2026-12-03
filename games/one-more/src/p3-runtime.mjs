@@ -57,8 +57,10 @@ export function createP3Runtime({
       challenge = token;
     },
     settle(runId, skill, result, orderCompleted = false) {
-      if (!flags.liveOpsEnabled) return;
-      live.recordRun({
+      if (!flags.liveOpsEnabled) return [];
+      const ready = () => live.sections().flatMap(section => section.rows.filter(row => row.status === 'ready'));
+      const previous = new Set(ready().map(row => row.id));
+      const saved = live.recordRun({
         runId,
         game: game(),
         challenge,
@@ -67,6 +69,7 @@ export function createP3Runtime({
         haulMode: skill?.order?.mode,
         orderCompleted,
       });
+      return saved ? ready().filter(row => !previous.has(row.id)) : [];
     },
   };
 }

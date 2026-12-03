@@ -283,10 +283,8 @@ export class NativeGame {
     this.sound.unlock();
     this.selected.angle += Math.PI / 2;
     this.selected.turns++;
-    const s = this.selected,
-      w =
-        Math.abs(Math.cos(s.angle)) * s.shape.width + Math.abs(Math.sin(s.angle)) * s.shape.height;
-    const pos = this.game.placement(s.shape, this.renderer.clampDragX(s.x, w), s.y, s.angle);
+    const s = this.selected;
+    const pos = this.renderer.heldPlacement(s);
     s.x = pos.x;
     s.y = pos.y;
     if (s.dragging && this.gesture?.point) this.updateDrag(this.gesture.point);
@@ -307,20 +305,8 @@ export class NativeGame {
     if (Math.hypot(x - this.gesture.x, y - this.gesture.y) > 7) this.gesture.moved = true;
     if (!this.gesture.moved || !contains(this.layout.stage, x, y)) return;
     this.gesture.point = { identifier: point.identifier, clientX: x, clientY: y };
-    const p = this.renderer.worldPoint(x, y, 44),
-      top = this.renderer.worldPoint(x, this.layout.stage.y + 49).y,
-      s = this.selected;
-    const h =
-      Math.abs(Math.cos(s.angle)) * s.shape.height + Math.abs(Math.sin(s.angle)) * s.shape.width;
-    const w =
-      Math.abs(Math.cos(s.angle)) * s.shape.width + Math.abs(Math.sin(s.angle)) * s.shape.height;
-    const desired = Math.max(top + h / 2, p.y);
-    const pos = this.game.placement(
-      s.shape,
-      this.renderer.clampDragX(p.x, w, desired, h),
-      desired,
-      s.angle,
-    );
+    const s = this.selected;
+    const pos = this.renderer.heldPlacement(s, x, y);
     s.x = pos.x;
     s.y = pos.y;
     s.dragging = true;
@@ -368,6 +354,8 @@ export class NativeGame {
     if (this.skill?.canRetry && contains(l.skillQuickRetry, x, y)) return 'skillRetry';
     if (this.departure.active) return contains(l.sound, x, y) ? 'sound' : null;
     if (this.result) {
+      if (this.result.newRewards && !this.result.order && !this.result.liveObjective &&
+          contains(l.resultRewards, x, y)) return 'p3Live';
       if (contains(l.restart, x, y)) return 'restart';
       if (contains(l.newRun, x, y)) return 'newRun';
       if (contains(l.share, x, y)) return 'share';
@@ -559,15 +547,20 @@ export class NativeGame {
       this.dispatch.vehicle = this.result.progress.newVehicle.id;
     this.refreshDispatch();
   }
-  openTransport() {
+  openTransport(fromCenter = false) {
     if (!this.enabled('dispatchOrders')) return;
     this.transportBoard = {
       index: 0,
+      fromCenter,
       orders: [{ id: null, title: '自由搬运', detail: '自己决定装法和收工时机' }, ...transportOrders(this.dispatch.vehicle)],
     };
   }
   useTransport(action) {
-    if (action === 'close') this.transportBoard = null;
+    if (action === 'close') {
+      const fromCenter = this.transportBoard.fromCenter;
+      this.transportBoard = null;
+      if (fromCenter) this.openCenter();
+    }
     else if (action === 'start') this.startDispatch(this.transportBoard.orders[this.transportBoard.index].id);
     else this.transportBoard.index = Number(action);
   }
@@ -591,7 +584,7 @@ export class NativeGame {
       if (this.game.placed) return;
       this.freeRun = {
         seed: this.game.seed, options: setupOptions(this.game), selected: this.selected,
-        order: this.game.transportOrder?.id ?? null,
+        order: this.game.transportOrder?.id ?? null, liveToken: this.p3.challenge,
       };
     }
     this.restart(this.game.seed, this.freeRun.options, challenge);
@@ -602,6 +595,10 @@ export class NativeGame {
     else if (action === 'close') {
       if (center.page === 'invalid' || center.page === 'invite') center.invitation = null;
       center.page = null;
+    } else if (action === 'orders') {
+      center.page = null;
+      this.openDispatch();
+      this.openTransport(true);
     } else if (action === 'training') {
       center.page = null;
       this.skillBoard = { id: SKILLS[0].id, cards: skillCards(this.career.snapshot, this.skillRecords.get) };
@@ -636,7 +633,7 @@ export class NativeGame {
   leaveSkill() {
     if (!this.skill || !this.freeRun) return;
     const previous = this.freeRun;
-    this.restart(previous.seed, previous.options, null, previous.order);
+    this.restart(previous.seed, previous.options, null, previous.order, previous.liveToken);
     this.freeRun = null;
     this.selected = previous.selected;
     this.center.page = 'home';
@@ -705,7 +702,7 @@ export class NativeGame {
       delivered: this.game.cargo.length,
       placed: this.game.placed,
     };
-    this.p3.settle(this.runId, null, null, this.result.order?.completed);
+    this.result.newRewards = this.p3.settle(this.runId, null, null, this.result.order?.completed).length;
     this.risk.clear();
     this.incomePulse = null;
     this.toast = null;
@@ -783,7 +780,7 @@ export class NativeGame {
     this.game.destroy();
     this.p3.begin(liveToken);
     this.skill = next;
-    this.game = this.skill?.game ?? createLoadingGame(Matter, seed, options, order);
+    this.game = this.skill?.game ?? createLoadingGame(Matter, seed, liveToken ? { ...options, supplyVersion: 1 } : options, order);
     this.orderStatus = transportProgress(this.game, Matter);
     this.transportBoard = null;
     this.skillBoard = null;

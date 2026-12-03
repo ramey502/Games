@@ -74,6 +74,7 @@ export function createLayout(info) {
     short,
     stage,
     receipt,
+    resultRewards: rect(receipt.right - 146, receipt.y + 63 * receipt.height / 516 - 22, 124, 44),
     share,
     newRun,
     restart,

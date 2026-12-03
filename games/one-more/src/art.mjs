@@ -498,8 +498,13 @@ export function createRenderer(canvas, gameGetter, selectedGetter, environment =
     const { shape, x, y, angle, visualAngle, dragging } = selected;
     const pos = gameGetter().placement(shape, x, y, angle);
     ctx.save();
-    ctx.lineWidth = 1.1;
-    ctx.setLineDash([3, 4]);
+    // Keep the landing outline readable in screen pixels as a tall stack zooms out.
+    const worldPerPixel = 1 / (fit * zoom);
+    ctx.lineWidth = 2.6 * worldPerPixel;
+    if (pos.supported)
+      silhouette(ctx, shape, pos.x, pos.landingY, angle, null, '#473527aa');
+    ctx.lineWidth = 1.4 * worldPerPixel;
+    ctx.setLineDash([4 * worldPerPixel, 3 * worldPerPixel]);
     if (pos.supported) {
       silhouette(ctx, shape, pos.x, pos.landingY, angle, '#fff5b52a', '#fff5bfaa');
     }
@@ -529,7 +534,7 @@ export function createRenderer(canvas, gameGetter, selectedGetter, environment =
     }
     ctx.setLineDash([]);
     const lift = reduced ? 1 : arrival(selected.age);
-    drawParcel(ctx, shape, pos.x, pos.y, visualAngle, 0.94 + lift * 0.06, 0.9, true);
+    drawParcel(ctx, shape, pos.x, pos.y, dragging ? angle : visualAngle, 0.94 + lift * 0.06, 0.9, true);
     const hintY = pos.y - pos.height / 2 - 13;
     const hintX = Math.max(86, Math.min(274, pos.x));
     if (!pos.supported) outlinedText(ctx, '小心，下面没有支撑', hintX, hintY, 10, '#ffe2aa');
@@ -542,13 +547,26 @@ export function createRenderer(canvas, gameGetter, selectedGetter, environment =
     screenPoint,
     get balanceNotice() { return liveTilt() ? balanceNotice(lean.level, lean.angle) : null; },
     reducedMotion: reduced,
-    clampDragX(x, width, y = DECK_Y, height = 0) {
-      // Intersect the world row with the rendered viewport at the held height.
-      const c = Math.cos(pose.angle), s = Math.sin(pose.angle);
-      const reach = Math.max(0, (cssWidth / 2 - 6) / (fit * zoom));
-      const span = Math.max(0, reach - (width * c + height * Math.abs(s)) / 2) / c;
-      const middle = pose.x + (WIDTH / 2 - pose.x + (y - pose.y) * s) / c;
-      return Math.max(middle - span, Math.min(middle + span, x));
+    heldPlacement(selected, clientX, clientY) {
+      const { shape, angle } = selected;
+      const visualAngle = angle + pose.angle;
+      const halfWidth = (Math.abs(Math.cos(visualAngle)) * shape.width +
+        Math.abs(Math.sin(visualAngle)) * shape.height) / 2;
+      const halfHeight = (Math.abs(Math.sin(visualAngle)) * shape.width +
+        Math.abs(Math.cos(visualAngle)) * shape.height) / 2;
+      // Clamp in screen space first. At a tilt, raising the preview also changes
+      // its inverse-projected X. The release and the preview use the same pose.
+      const rect = getBounds();
+      const point = clientX === undefined
+        ? screenPoint(selected.x, selected.y)
+        : { x: clientX, y: clientY - 44 };
+      const scale = fit * zoom;
+      const halfSpan = Math.max(0, cssWidth / 2 - 6 - halfWidth * scale);
+      const mid = rect.left + cssWidth / 2;
+      const x = Math.max(mid - halfSpan, Math.min(mid + halfSpan, point.x));
+      const y = Math.max(point.y, rect.top + 49 + halfHeight * scale);
+      const world = worldPoint(x, y);
+      return gameGetter().placement(shape, world.x, world.y, angle);
     },
     reset() {
       particles.length = 0;
@@ -604,12 +622,13 @@ export function createRenderer(canvas, gameGetter, selectedGetter, environment =
         pose = tiltPose(game.vehicle, lean.angle);
       }
       // Use the actual visible stack and preview, avoiding the old double headroom reserve.
-      let sceneTop = game.top - 100;
+      const offerHeight = Math.max(0, ...game.offers.map(shape => shape.height));
+      let sceneTop = game.top - Math.min(100, offerHeight + 34);
       if (selected) {
         const preview = game.placement(selected.shape, selected.x, selected.y, selected.angle);
         sceneTop = Math.min(
           sceneTop,
-          preview.y - Math.hypot(selected.shape.width, selected.shape.height) / 2 - 28,
+          preview.y - preview.height / 2 - 28,
         );
       }
       let reach = Math.max(94, game.vehicle.deckWidth / 2 + 20, game.vehicle.viewReach || 0);
@@ -637,7 +656,7 @@ export function createRenderer(canvas, gameGetter, selectedGetter, environment =
       // Fit the complete stack by zooming; never pan the wheels out of the stage.
       // Preserve camera and touch coordinates while the player's finger is down.
       if (!holding && game.phase !== 'finished') {
-        const easing = Math.min(1, dt * 4);
+        const easing = 1 - Math.exp(-dt * (targetZoom < zoom ? 6 : 3));
         zoom += (targetZoom - zoom) * easing;
       }
       if (selected) {

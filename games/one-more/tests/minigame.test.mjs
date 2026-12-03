@@ -1216,3 +1216,16 @@ test('native shelf retains its canvas buffers across successive offers', async (
   assert.ok(host.canvases.length <= openingBuffers + 2, 'new offers reuse the same canvases');
   app.game.destroy();
 });
+
+test('leaving training restores the signed weekly objective and its supply version', async () => {
+  const app = await startNativeGame(nativeHost().wx, () => {});
+  const signed = app.p3.live.start('weekly');
+  assert.ok(signed);
+  app.restart(13, { vehicle: 'trolley' }, null, null, signed);
+  app.startChallenge('bridge');
+  assert.equal(app.p3.challenge, null);
+  app.leaveSkill();
+  assert.equal(app.p3.challenge, signed);
+  assert.equal(app.game.supplyVersion, 1);
+  app.game.destroy();
+});

@@ -1,3 +1,4 @@
+import { lazyNight } from './theme-assets.mjs';
 import { configureArt, uiRects } from './art-textures.mjs';
 
 import { P3_FLAGS } from './p3-flags.mjs';
@@ -8,7 +9,7 @@ function image(name) {
   return asset.decode().then(() => asset);
 }
 
-export async function loadArt() {
+export async function loadArt(onThemeReady) {
   const [
     parcels,
     ui,
@@ -25,7 +26,6 @@ export async function loadArt() {
     tricycle,
     shortbed,
     logo,
-    night,
   ] = await Promise.all([
     image('parcels'),
     image('interface'),
@@ -38,7 +38,6 @@ export async function loadArt() {
     image('tricycle'),
     image('shortbed'),
     image('logo-overload'),
-    P3_FLAGS.cosmeticsEnabled ? image('night-market').catch(() => null) : null,
   ]);
   configureArt(
     parcels,
@@ -50,7 +49,7 @@ export async function loadArt() {
     exposeSprite(ui, name, rect);
   }
   exposeSprite(logo, 'logo', [0, 0, logo.width, logo.height]);
-  return { yard, night, logo };
+  return lazyNight({ yard, logo }, P3_FLAGS.cosmeticsEnabled, () => image('night-market'), onThemeReady);
 }
 
 // Slice the atlases once, at startup. CSS then reuses the original artwork.

@@ -71,6 +71,7 @@ export function createChallengeCenter(records, skills, act) {
         body.append(card);
       }
       button(actions, '返回搬运站', 'close');
+      button(actions, '运输订单', 'orders');
       button(actions, '历史成绩', 'history');
     } else if (page === 'invalid') {
       title = '挑战单无法打开';

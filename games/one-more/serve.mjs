@@ -21,8 +21,10 @@ createServer(async (request, response) => {
   try {
     const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
     const requested = pathname === '/' ? '/index.html' : pathname;
+    const labFile = process.env.ONE_MORE_CART_LAB === '1' &&
+      ['/tools/dynamic-cart.html', '/tools/dynamic-cart.mjs'].includes(requested);
     if (
-      !/^\/(?:index\.html$|style\.css$|icon\.svg$|src\/|minigame\/draw\.mjs$|assets\/|node_modules\/matter-js\/build\/matter\.min\.js$)/.test(
+      !labFile && !/^\/(?:index\.html$|style\.css$|icon\.svg$|src\/|minigame\/draw\.mjs$|assets\/|node_modules\/matter-js\/build\/matter\.min\.js$)/.test(
         requested,
       )
     )

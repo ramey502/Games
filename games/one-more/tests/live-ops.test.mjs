@@ -212,3 +212,9 @@ test('receipt describes this actual attempt after a past best and identifies an 
   f.at('2026-12-10T09:00:00+08:00');
   assert.equal(f.live.challengeResult(token, credited(10)).expired, true);
 });
+
+test('a reset device clock keeps the week spanning the Unix epoch playable', () => {
+  const f = fixture('1970-01-01T00:00:00Z');
+  assert.ok(rows(f.live, 'weekly').length);
+  assert.ok(f.live.recordRun({ runId: 'clock-reset', game: credited(1) }));
+});

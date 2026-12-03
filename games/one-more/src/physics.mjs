@@ -74,6 +74,7 @@ export function createGame(Matter, seed = Date.now(), options = {}) {
     shuffle,
     (source, special) => draw(expandedBag, source, special, true),
     random,
+    options.supplyVersion,
   );
   function standardPair(round, allowSpecial = true) {
     const special =

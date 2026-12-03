@@ -48,8 +48,15 @@ export function loadingProfile(vehicle) {
   return profiles[vehicle.id];
 }
 
-export function expandedSupply(vehicle, seed, shuffle, saferDraw, random) {
-  const profile = loadingProfile(vehicle);
+const classicFreeV2 = {
+  ...profiles.trolley,
+  specials: ['pot', 'basket'],
+  advanced: ['pot', 'basket', 'long'],
+  pace: ['special', null, 'special', null, null, 'special'],
+};
+
+export function expandedSupply(vehicle, seed, shuffle, saferDraw, random, version = 1) {
+  const profile = version === 2 && vehicle.id === 'trolley' ? classicFreeV2 : loadingProfile(vehicle);
   const safe = profile.safe.map(freight);
   const specials = profile.specials.map(freight);
   const palettes = {

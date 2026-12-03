@@ -201,6 +201,8 @@ export function createView(platform, art) {
       text(ctx, b, rr, y(230 + i * 23), 11, '#63402f', 'right', false, rr - rx - 55);
     });
     const objective = g.order ?? g.liveObjective;
+    if (!objective && g.newRewards)
+      button(ctx, art.plaque, l.resultRewards, '查看奖励 · ' + g.newRewards + ' 项', app.isPressed('p3Live'), false, false);
     if (objective)
       text(ctx, objective.text, rr, y(63), 11, objective.completed ? '#306348' : '#805239',
         'right', false, rr - rx - 83);
@@ -373,7 +375,7 @@ export function createView(platform, art) {
     }
     button(ctx, art.primary, l.transportStart, app.transportBoard.index ? '接单开工' : '自由开工',
       app.isPressed('order:start'), false);
-    button(ctx, art.plaque, l.transportClose, '返回车库', app.isPressed('order:close'), false, false);
+    button(ctx, art.plaque, l.transportClose, app.transportBoard.fromCenter ? '返回挑战中心' : '返回车库', app.isPressed('order:close'), false, false);
   }
   function renderOrderHud(app) {
     const { order, count, completed, detail } = app.orderStatus;
