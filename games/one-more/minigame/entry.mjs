@@ -1,6 +1,7 @@
+import { installStation } from './station.mjs';
 import { startNativeGame } from './app.mjs';
 
-startNativeGame(wx)
+startNativeGame(wx, requestAnimationFrame, null, installStation)
   .then((app) => {
     if (__ONE_MORE_DEBUG__) GameGlobal.__oneMore = app;
   })

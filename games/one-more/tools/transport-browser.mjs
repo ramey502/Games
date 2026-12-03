@@ -5,7 +5,7 @@ const openSession = createTransportSession({
   write: (key, value) => localStorage.setItem(key, value),
 });
 
-export function openTransport(art, career, onReturn) {
+export function openTransport(art, career, onReturn, session) {
   const dialog = document.createElement('dialog');
   dialog.className = 'transport-preview';
   dialog.setAttribute('aria-label', '运输挑战体验');
@@ -18,13 +18,13 @@ export function openTransport(art, career, onReturn) {
     finger = null,
     resizeObserver,
     app;
-  function close() {
+  function close(reselect, notify = true) {
     cancelAnimationFrame(frameId);
     resizeObserver?.disconnect();
     document.removeEventListener('visibilitychange', cancel);
     dialog.close();
     dialog.remove();
-    onReturn();
+    if (notify) onReturn(reselect);
   }
   function cancel() {
     finger = null;
@@ -37,9 +37,10 @@ export function openTransport(art, career, onReturn) {
       art,
       career,
       close,
-      matchMedia('(prefers-reduced-motion: reduce)').matches,
+      matchMedia('(prefers-reduced-motion: reduce)').matches, session,
     );
     const resize = () => {
+      if (!dialog.open || !canvas.clientWidth || !canvas.clientHeight) return;
       const css = getComputedStyle(canvas);
       app.resize(
         canvas.clientWidth,
@@ -83,13 +84,24 @@ export function openTransport(art, career, onReturn) {
     };
     document.addEventListener('visibilitychange', cancel);
     const frame = (t) => {
-      if (!document.hidden) app.frame(t);
+      if (!document.hidden && dialog.open) app.frame(t);
       frameId = requestAnimationFrame(frame);
     };
     frameId = requestAnimationFrame(frame);
+    return {
+      ...app,
+      paused(value) {
+        if (value && dialog.open) dialog.close();
+        if (!value && !dialog.open) {
+          dialog.showModal();
+          resize();
+        }
+        cancel();
+      },
+    };
   } catch (error) {
     app?.destroy();
-    close();
+    close(false, false);
     throw error;
   }
 }

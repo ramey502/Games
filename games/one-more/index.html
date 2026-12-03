@@ -18,6 +18,7 @@
   </head>
   <body>
     <main id="app" class="loading" aria-busy="true">
+      <section id="station-screen" aria-label="搬运站" hidden><canvas></canvas></section>
       <header class="masthead">
         <h1 class="game-logo"><span class="sr-only">超载危机</span></h1>
         <div class="header-tools">
@@ -45,9 +46,10 @@
         </div>
       </header>
       <section id="stage" aria-label="装货区，将选好的箱子拖到推车上方，松手放下">
+        <button id="game-pause" class="p3-entry">暂停</button><span id="current-car"></span>
         <button id="p3-live-open" class="p3-entry" hidden>活动中心</button>
-        <button id="dispatch-open">我的车库</button>
-        <button id="challenge-open">搬运挑战</button>
+        <button id="dispatch-open" hidden>我的车库</button>
+        <button id="challenge-open" hidden>搬运挑战</button>
         <div id="skill-hud" hidden>
           <div id="skill-objective" role="status" aria-live="polite"></div>
           <button id="skill-exit">返回</button>

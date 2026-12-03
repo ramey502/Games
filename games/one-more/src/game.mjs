@@ -44,6 +44,9 @@ import { transportPreviewEnabled } from './p3-flags.mjs';
 import { createP3Runtime } from './p3-runtime.mjs';
 import { mountP3Panel } from './p3-browser.mjs';
 import { resolveYard } from './cosmetic-art.mjs';
+import { createStation, transportRecords } from './station.mjs';
+import { createStationView } from './station-view.mjs';
+let station, stationSurface, ride, shopVehicle;
 const $ = (id) => document.getElementById(id);
 let p3Art;
 function showLoadFailure() {
@@ -147,8 +150,10 @@ function syncOnboarding() {
 }
 const p3 = createP3Runtime({
   storage: {read: key => localStorage.getItem(key), write: (key, value) => localStorage.setItem(key, value)},
-  art: p3Art, game: () => game, previewVehicle: () => dispatch?.preview ?? dispatch?.vehicle ?? game.vehicle.id,
-  onClose: () => surface.close(),
+  art: p3Art, game: () => game, previewVehicle: () => shopVehicle ?? dispatch?.preview ?? dispatch?.vehicle ?? game.vehicle.id,
+  parentLabel: () => shopVehicle ? '返回车辆详情' : '返回搬运站',
+  openActivities: () => { p3.panel.close(); station.tab('activity-hub'); },
+  onClose: () => { surface.close(); shopVehicle = null; syncStation(); },
   onStart: token => {
     p3.panel.close();
     restart(freshSeed(game.seed), setupOptions(game), null, null, token);
@@ -178,7 +183,8 @@ for (const [id, kind] of [['p3-live-open','live'], ['p3-garage-open','mon'], ['r
   button.addEventListener('click', () => {
     cancelDrag();
     releaseButtons();
-    surface.open(kind, button);
+    if (id === 'result-rewards') station.tab('activity-hub');
+    else surface.open(kind, button);
   });
 }
 $('p3-garage-open').hidden = !p3.flags.cosmeticsEnabled;
@@ -321,8 +327,7 @@ function renderChoices() {
 }
 
 function updateUI() {
-  $('challenge-open').hidden = $('dispatch-open').hidden = game.placed > 0 || !!skill;
-  $('p3-live-open').hidden = !p3.flags.liveOpsEnabled || $('dispatch-open').hidden;
+  $('current-car').textContent = game.vehicle.name;
   const goal = careerGoal(career.snapshot);
   $('career-goal').hidden = game.placed > 0 || !!selected || !goal.vehicle || !!skill || !!game.transportOrder;
   updateOrderHud();
@@ -539,7 +544,7 @@ function showResult() {
   $('result-growth-detail').textContent = resultGrowth.detail;
   $('result-meter').hidden = resultGrowth.ratio === null;
   $('result-meter').setAttribute('aria-label', resultGrowth.meterName || '');
-  $('new-run').textContent = resultProgress.newVehicle ? '试试新车' : '换车接活';
+  $('new-run').textContent = '返回' + station.parentLabel;
   updateReceiptProgress(0);
   resultShare = resultShareData({ score: game.score, delivered: game.cargo.length });
   resetShareFeedback();
@@ -561,6 +566,7 @@ function updateReceiptProgress(dt) {
   $('result-save').hidden = career.saved && resultMastery.saved;
 }
 function revealResult() {
+  station.phase('classic-result');
   $('result').hidden = false;
   $('restart').focus({ preventScroll: true });
   sound.play('finished');
@@ -586,6 +592,7 @@ function restart(
   game = skill?.game ?? createLoadingGame(window.Matter, seed, liveToken ? { ...options, supplyVersion: 1 } : options, order);
   skillResult = null;
   skillSelection = null;
+  station?.phase('classic-game');
   showCenter(null);
   $('skill-board').hidden = true;
   $('skill-result').hidden = true;
@@ -615,7 +622,7 @@ function restart(
   updateUI();
 }
 $('restart').addEventListener('click', () => restart());
-$('new-run').addEventListener('click', openDispatch);
+$('new-run').addEventListener('click', () => station.returnFromRun());
 $('dispatch-open').addEventListener('pointerdown', (event) => event.stopPropagation());
 $('dispatch-open').addEventListener('click', openDispatch);
 function openDispatch() {
@@ -762,7 +769,7 @@ function updateOrderHud() {
   const status = transportProgress(game, window.Matter);
   if (!status && p3.challenge) {
     hud.hidden = false;
-    hud.classList.toggle('with-navigation', !game.placed);
+    hud.classList.add('with-navigation');
     hud.classList.remove('complete');
     hud.firstElementChild.textContent = p3.challenge.title;
     hud.lastElementChild.textContent = p3.challenge.description;
@@ -770,7 +777,7 @@ function updateOrderHud() {
   }
   hud.hidden = !status;
   if (!status) return;
-  hud.classList.toggle('with-navigation', game.placed === 0);
+  hud.classList.add('with-navigation');
   hud.classList.toggle('complete', status.completed);
   const title = `${status.order.title} · ${status.count}/${status.order.count}`;
   const detail = status.completed ? '目标达成 · 收工确认' : status.detail;
@@ -901,7 +908,7 @@ async function useCenter(action) {
   } else if (action === 'retry') {
     restart();
   } else if (action === 'leave') {
-    leaveSkill();
+    station.returnFromRun();
   } else {
     showCenter(action);
   }
@@ -923,6 +930,7 @@ function finishSkill() {
   if (skillResult) return;
   skillResult = skill.finish();
   if (!skillResult) return;
+  station.phase('classic-result');
   p3.settle(runId, skill, skillResult);
   if (skill.order) {
     skillResult = { ...skillResult, ...haulingRecords.finish(skill.order, skillResult) };
@@ -963,8 +971,9 @@ function leaveSkill() {
 for (const button of ['skill-exit', 'skill-quick-retry']) {
   $(button).addEventListener('pointerdown', (event) => event.stopPropagation());
 }
-$('skill-exit').addEventListener('click', leaveSkill);
-$('skill-return').addEventListener('click', leaveSkill);
+$('skill-exit').textContent = '暂停';
+$('skill-exit').addEventListener('click', () => station.pause());
+$('skill-return').addEventListener('click', () => station.returnFromRun());
 $('skill-retry').addEventListener('click', () => { if (skillResult) restart(); });
 $('skill-quick-retry').addEventListener('click', () => {
   if (skill?.canRetry && activePointer === null) restart();
@@ -1072,8 +1081,8 @@ function visibleRiskNotice(balance = null) {
 function animate(now) {
   const dt = lastTime ? Math.min((now - lastTime) / 1000, 0.065) : 0;
   lastTime = now;
-  if (!suspended) surface.refresh();
-  if (!suspended && !p3.panel.active && !dispatch && !skillSelection && !centerPage) {
+  if (!suspended) { surface.refresh(); if (!p3.panel.active) stationSurface.refresh(); }
+  if (!suspended && !station.active && !station.page.startsWith('transport-') && !p3.panel.active && !dispatch && !skillSelection && !centerPage) {
     onboarding.advance(dt);
     risk.advance(dt);
     if (departure.advance(dt)) revealResult();
@@ -1138,5 +1147,100 @@ updateUI();
 suspendIfNeeded();
 $('app').classList.remove('loading');
 $('app').setAttribute('aria-busy', 'false');
-if (invitation) openCenter();
+station = createStation({
+  career,
+  haulingRecords,
+  skillRecords,
+  p3,
+  records,
+  sound,
+  transport: transportPreviewEnabled,
+  trips: () => {
+    try {
+      return transportRecords(Object.keys(localStorage), (key) => localStorage.getItem(key));
+    } catch {
+      return [];
+    }
+  },
+  ride: () => ride,
+  changed: syncStation,
+  async start(config) {
+    if (config.kind === 'transport') {
+      const { openTransport } = await import('../tools/transport-browser.mjs');
+      ride = openTransport(
+        p3Art,
+        career.snapshot,
+        (reselect) => {
+          ride = null;
+          if (reselect) station.reselect();
+          else station.returnFromRun();
+        },
+        { ...config, phase: station.phase, pause: station.pause },
+      );
+    } else {
+      freeRun = null;
+      restart(
+        freshSeed(game.seed),
+        { vehicle: config.vehicle },
+        config.order ?? (config.kind === 'skill' ? config.choice : null),
+        config.kind === 'order' ? config.choice : null,
+        config.token ?? null,
+      );
+    }
+  },
+  retry: (transport) => (transport ? ride.restart() : restart()),
+  exit: (transport) => {
+    if (transport) ride.exit();
+    else {
+      cancelDrag();
+      releaseButtons();
+    }
+  },
+  share: async (text) => {
+    try {
+      if (navigator.share) await navigator.share({ text });
+      else window.prompt('复制本周战绩', text);
+    } catch {}
+  },
+  shop: (vehicle) => {
+    shopVehicle = vehicle;
+    surface.open('mon', document.activeElement);
+    $('station-screen').inert = true;
+  },
+});
+const stationView = createStationView(station, p3Art, p3.mon, sound);
+stationSurface = mountP3Panel(stationView, p3Art, undefined, 'station-screen');
+function syncStation() {
+  if (!stationSurface) return;
+  const active = station.active;
+  $('app').dataset.page = station.page;
+  $('station-screen').inert = p3.panel.active;
+  ride?.paused(active);
+  if (active) {
+    cancelDrag();
+    releaseButtons();
+    accumulator = 0;
+    lastTime = 0;
+    if ($('station-screen').hidden) stationSurface.open();
+    else stationSurface.draw();
+  } else stationSurface.close();
+  for (const el of $('app').children) {
+    if (!['station-screen', 'p3-screen', 'loading', 'load-error', 'rotate-phone'].includes(el.id))
+      el.inert = active;
+  }
+}
+$('game-pause').onpointerdown = (e) => e.stopPropagation();
+$('game-pause').onclick = () => station.pause();
+document.addEventListener('keydown', (e) => {
+  if (
+    e.key === 'Escape' &&
+    !e.defaultPrevented &&
+    !p3.panel.active &&
+    !ride &&
+    station.page === 'classic-game'
+  )
+    station.pause();
+});
+if (invitation) station.invitation(invitation);
+syncStation();
 requestAnimationFrame(animate);

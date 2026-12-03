@@ -1,7 +1,7 @@
 import { lazyNight } from './theme-assets.mjs';
 import { configureArt, uiRects } from './art-textures.mjs';
 
-import { P3_FLAGS, transportPreviewEnabled } from './p3-flags.mjs';
+import { P3_FLAGS } from './p3-flags.mjs';
 
 function image(name) {
   const asset = new Image();
@@ -48,7 +48,7 @@ export async function loadArt(onThemeReady) {
   const art = { yard, logo };
   for (const [name, rect] of Object.entries(uiRects)) {
     const sprite = exposeSprite(ui, name, rect);
-    if (transportPreviewEnabled && ['plaque', 'primary', 'coin'].includes(name)) art[name] = sprite;
+    if (['plaque', 'primary', 'coin'].includes(name)) art[name] = sprite;
   }
   exposeSprite(logo, 'logo', [0, 0, logo.width, logo.height]);
   return lazyNight(art, P3_FLAGS.cosmeticsEnabled, () => image('night-market'), onThemeReady);

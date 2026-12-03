@@ -1229,3 +1229,65 @@ test('leaving training restores the signed weekly objective and its supply versi
   assert.equal(app.game.supplyVersion, 1);
   app.game.destroy();
 });
+
+test('product navigation preserves the playing world on pause and returns each run to its source', async () => {
+  const { installStation } = await import('../minigame/station.mjs');
+  const host = nativeHost();
+  const app = await startNativeGame(host.wx, () => {}, null, installStation);
+  const nav = app.station;
+  const choose = (label) => {
+    const item = (nav.modal?.actions ?? nav.model().list).find((row) => row.label === label);
+    assert.ok(item?.run, label);
+    return item.run();
+  };
+  assert.equal(nav.page, 'home');
+  nav.tab('challenge-hub');
+  assert.ok(!nav.model().list.some((row) => row.label === '运输挑战'));
+  choose('纪录与成就');
+  nav.back();
+  assert.equal(nav.page, 'challenge-hub');
+  choose('每日搬运单');
+  await choose('开始挑战');
+  assert.equal(nav.page, 'classic-game');
+  const world = app.game;
+  nav.pause();
+  choose('退出本局');
+  choose('取消');
+  choose('继续游戏');
+  assert.equal(world, app.game);
+  nav.pause();
+  choose('退出本局');
+  choose('确认');
+  assert.equal(nav.page, 'challenge-hub');
+  nav.tab('home');
+  await choose('开始搬运');
+  deliverAndFinish(app);
+  app.frame(100);
+  assert.equal(nav.page, 'classic-result');
+  const paid = app.career.snapshot.paid;
+  nav.returnFromRun();
+  app.frame(200);
+  assert.equal(nav.page, 'home');
+  assert.deepEqual(app.career.snapshot.paid, paid);
+  app.game.destroy();
+});
+
+test('station records keep the retained amount separate from each versioned arrived best', async () => {
+  const { transportRecords } = await import('../src/station.mjs');
+  const base = 'one-more-transport-preview-v1/play014.1/C/trolley/0/2/B1/gentle/finish1';
+  const saved = new Map([
+    [base, JSON.stringify({ amount: 76, last: 16 })],
+    [base + '/retained', { last: 106 }],
+    [base.replace('gentle', 'standard'), { amount: 0 }],
+    [base.replace('finish1', 'invalid'), 'malformed'],
+  ]);
+  const rows = transportRecords([...saved.keys()], (key) => saved.get(key));
+  assert.equal(rows.length, 3);
+  assert.deepEqual(
+    rows.map((row) => row.retained),
+    [false, true, false],
+  );
+  assert.match(rows[0].title, /最佳实收 ¥76/);
+  assert.match(rows[1].title, /保留 ¥106/);
+  assert.match(rows[2].title, /标准 · 最佳实收 ¥0/);
+});

@@ -40,6 +40,8 @@ export function createP3Panel({
   getVehicle,
   drawPreview,
   onClose,
+  openActivities,
+  parentLabel,
   onShare,
   onStart,
 }) {
@@ -183,12 +185,12 @@ export function createP3Panel({
     ctx.lineCap = 'round';
     ctx.lineWidth = 3;
     ctx.stroke();
-    action(9, top + 5, 54, 46, detail ? '返回活动中心' : '返回搬运站', back);
+    action(9, top + 5, 54, 46, detail ? '返回活动中心' : (parentLabel?.() ?? '返回搬运站'), back);
     if (enabled(page === 'live' ? 'mon' : 'live')) {
       const which = page === 'live' ? 'mon' : 'live',
         label = which === 'mon' ? '外观' : '活动';
       pill(ctx, WIDTH - 60, top + 12, 46, 29, label);
-      action(WIDTH - 65, top + 4, 60, 45, label, () => open(which));
+      action(WIDTH - 65, top + 4, 60, 45, label, () => which === 'live' && openActivities ? openActivities() : open(which));
     }
     return bannerY + 49;
   }
@@ -487,7 +489,7 @@ export function createP3Panel({
         true,
       );
     } else if (!owned && !free && flags.liveOpsEnabled)
-      chip(243, y + 63, 107, '查看活动', () => open('live'));
+      chip(243, y + 63, 107, '查看活动', () => openActivities ? openActivities() : open('live'));
     else if (!fits) text(ctx, '适配其他车辆', 347, y + 78, 12, '#84674c', 'right');
     y += 116;
     text(ctx, (shop ? '商店目录' : '装扮选择') + ' · ' + categories[category], 18, y + 11, 16, ink);

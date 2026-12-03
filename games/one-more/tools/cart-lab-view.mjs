@@ -321,9 +321,9 @@ export function createTransportSession(storage) {
       } catch {}
     },
   };
-  return (Matter, canvas, art, career, exit, reduced = false) =>
+  return (Matter, canvas, art, career, exit, reduced = false, session) =>
     createLabView(Matter, canvas, art, {
-      transport: true,
+      transport: true, session,
       career,
       exit,
       reduced,
@@ -341,7 +341,7 @@ export function createLabView(
     reduced = false,
     seed = 0,
     read = () => null,
-    internal = false,
+    session, internal = false,
     transport = false,
     career = null,
     history = createFareBook(),
@@ -354,17 +354,17 @@ export function createLabView(
   let fastReview = false,
     left = false,
     receipt = null;
-  let picking = Boolean(career),
+  let picking = Boolean(career) && !session,
     previewVehicleId = career?.preferred?.vehicle ?? 'trolley',
     previewProfile = 'gentle',
     guideStep = null;
   let options = {
     mode: transport ? 'C' : 'A',
     version: 2,
-    vehicle: 'trolley',
+    vehicle: session && canUseVehicle(career, session.vehicle) ? session.vehicle : 'trolley',
     seed,
     model: 'B1',
-    profile: 'gentle',
+    profile: session?.profile === 'standard' ? 'standard' : 'gentle',
   };
   const equipped = createCosmeticInventory({ read }).equipped;
   let appearance,
@@ -403,6 +403,7 @@ export function createLabView(
     g?.abandon();
     g?.destroy();
     receipt = null;
+    session?.phase('transport-game');
     parkedAt = null;
     options = { ...next };
     guideStep = !picking && hints?.needed() ? 0 : null;
@@ -422,13 +423,13 @@ export function createLabView(
     lastLoss = -Infinity;
     draw();
   }
-  function leave() {
+  function leave(reselect = false) {
     if (left) return;
     left = true;
     g.abandon();
     g.destroy();
     gesture = press = null;
-    exit();
+    exit(reselect);
   }
   function home() {
     if (career) {
@@ -512,6 +513,7 @@ export function createLabView(
     for (const e of g.drainEvents()) {
       if (e.type === 'finished') {
         receipt = history.close(g);
+        session?.phase('transport-result');
         if (guideStep !== null && g.departed) finishGuide();
       }
       if (e.type === 'lost') {
@@ -703,6 +705,7 @@ export function createLabView(
     }
   }
   function chooseRun() {
+    if (session) { leave(true); return; }
     previewVehicleId = options.vehicle;
     previewProfile = options.profile;
     picking = true;
@@ -1006,6 +1009,7 @@ export function createLabView(
     if (!ended)
       plaque('settings', '暂停', 291, margin + 63, 59, 38, () => {
         selected = null;
+        if (session) { session.pause(); return; }
         settings = { ...options };
       });
     if (guideStep !== null) drawGuide();
@@ -1411,7 +1415,12 @@ export function createLabView(
   reset();
   return {
     resize,
+    restart: () => reset(),
+    exit: () => leave(),
+    fineTune() { fine = !fine; return fine; },
+    reduceMotion() { reduced = !reduced; return reduced; },
     back() {
+      if (session && g.phase !== 'finished') { session.pause(); return; }
       if (picking || g.phase === 'finished') {
         leave();
         return;

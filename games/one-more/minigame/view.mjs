@@ -241,7 +241,7 @@ export function createView(platform, art) {
       ctx,
       art.plaque,
       l.newRun,
-      g.progress.newVehicle ? '试试新车' : '换车接活',
+      app.station ? '返回' + app.station.parentLabel : g.progress.newVehicle ? '试试新车' : '换车接活',
       app.isPressed('newRun'),
       false,
       false,
@@ -380,7 +380,7 @@ export function createView(platform, art) {
   function renderOrderHud(app) {
     const { order, count, completed, detail } = app.orderStatus;
     const { stage } = app.layout;
-    const y = stage.y + (app.game.placed === 0 ? 49 : 3);
+    const y = stage.y + (app.station || app.game.placed === 0 ? 49 : 3);
     roundBox(ctx, stage.x + 4, y, 156, 40, 10, completed ? '#e4efcb' : '#fff0c9', '#936242', 1.5);
     text(ctx, `${order.title} · ${count}/${order.count}`, stage.x + 12, y + 12, 12, '#593326');
     text(ctx, completed ? '目标达成 · 收工确认' : detail, stage.x + 12, y + 28, 10,
@@ -394,7 +394,7 @@ export function createView(platform, art) {
     text(ctx, `${config.title} · ${progress}/${config.count}`, l.stage.x + 12, y + 15, 13, '#573528');
     text(ctx, detail || config.objective, l.stage.x + 12, y + 33, 11, '#573528', 'left', false,
       l.stage.width - (canRetry ? 118 : 70));
-    button(ctx, art.plaque, l.skillExit, '返回', app.isPressed('skillExit'), false, false);
+    button(ctx, art.plaque, l.skillExit, app.station ? '暂停' : '返回', app.isPressed('skillExit'), false, false);
     if (canRetry)
       button(ctx, art.plaque, l.skillQuickRetry, '重试', app.isPressed('skillRetry'), false, false);
   }
@@ -514,7 +514,7 @@ export function createView(platform, art) {
     text(ctx, `掉落 ${app.game.lost}/3`, l.lives.right, l.lives.y + 31, 12, '#fff9e1', 'right', 1.4);
     const record = recordProgress(score, app.recordTarget);
     const goal = careerGoal(app.career.snapshot);
-    if (!app.skill && app.game.placed === 0)
+    if (!app.station && !app.skill && app.game.placed === 0)
       button(
         ctx,
         art.plaque,
@@ -524,10 +524,14 @@ export function createView(platform, art) {
         false,
         false,
       );
-    if (!app.skill && app.game.placed === 0)
+    if (!app.station && !app.skill && app.game.placed === 0)
       button(ctx, art.plaque, l.challengeOpen, '搬运挑战', app.isPressed('center:open'), false, false);
-    if (app.p3.flags.liveOpsEnabled && !app.skill && !app.game.placed)
+    if (!app.station && app.p3.flags.liveOpsEnabled && !app.skill && !app.game.placed)
       button(ctx, art.plaque, l.p3Live, '活动中心', app.isPressed('p3Live'), false, false);
+    if (app.station && !app.skill && !app.result) {
+      button(ctx, art.plaque, l.dispatchOpen, '暂停', app.isPressed('pause'), false, false);
+      text(ctx,app.game.vehicle.name,l.dispatchOpen.right+5,l.dispatchOpen.y+18,12,'#fff5d8','left',2);
+    }
     if (app.skill) renderSkillHud(app);
     else {
       const recordY = l.stage.y + (app.game.placed === 0 ? 53 : 13);
@@ -544,7 +548,7 @@ export function createView(platform, art) {
         'right',
         1,
       );
-      if (app.game.placed === 0 && !app.selected && goal.vehicle && !app.orderStatus) {
+      if (!app.station && app.game.placed === 0 && !app.selected && goal.vehicle && !app.orderStatus) {
         text(
           ctx,
           `${goal.vehicle.name} · 还差 ¥${goal.remaining}`,
@@ -558,7 +562,7 @@ export function createView(platform, art) {
     }
     if (app.orderStatus) renderOrderHud(app);
     else if (app.p3.challenge) {
-      const y = l.stage.y + (app.game.placed ? 3 : 50);
+      const y = l.stage.y + (app.game.placed && !app.station ? 3 : 50);
       roundBox(ctx, l.stage.x + 4, y, 160, 39, 10, '#fff0c9', '#936242', 1.5);
       text(ctx, app.p3.challenge.title, l.stage.x+12, y+12, 12, '#593326');
       text(ctx, app.p3.challenge.description, l.stage.x+12, y+28, 10, '#6f452e', 'left', false, 145);

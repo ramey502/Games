@@ -142,13 +142,18 @@ export class NativeGame {
     );
     this.p3 = createP3Runtime({
       art, storage: {read:key => this.wx.getStorageSync(key), write:(key,value) => this.wx.setStorageSync(key,value)},
-      game:() => this.game, previewVehicle:() => this.dispatch?.preview ?? this.dispatch?.vehicle ?? this.game.vehicle.id,
+      game:() => this.game, previewVehicle:() => this.station?.vehicle ?? this.dispatch?.preview ?? this.dispatch?.vehicle ?? this.game.vehicle.id,
+      parentLabel: () => this.station?.page === 'vehicle-detail' ? '返回车辆详情' : '返回搬运站',
+      openActivities: () => {
+        if (this.station) { this.p3.panel.close(); this.station.tab('activity-hub'); }
+        else this.p3.panel.open('live');
+      },
       onStart:token => {
         this.p3.panel.close();
         this.restart(freshSeed(this.game.seed), setupOptions(this.game), null, null, token);
       },
       onShare:text => this.wx.shareAppMessage({title:text}),
-      onClose:() => {this.panelFinger = null; this.view.resize(this.layout, this.dpr);},
+      onClose:() => {this.panelFinger = null; this.menuPaintedAt = null; this.view.resize(this.layout, this.dpr);},
     });
     this.view = createView(platform, art);
     this.view.resize(this.layout, this.dpr);
@@ -174,6 +179,11 @@ export class NativeGame {
   }
   readEntry(query) {
     const entry = readChallengeEntry(query);
+    if (entry && this.station) {
+      if (this.station.active && !this.station.modal && !this.p3.panel.active) this.station.invitation(entry);
+      else this.pendingInvitation = entry;
+      return;
+    }
     if (entry) {
       const current = this.skill?.order;
       const incoming = entry.order;
@@ -224,6 +234,62 @@ export class NativeGame {
     this.risk.clear();
     this.toast = { message, warn, until: this.time + 1.8 };
   }
+  openProductTransport(config) {
+    this.transport = this.transportFactory(
+      Matter,
+      this.platform.screen,
+      this.transportArt,
+      this.career.snapshot,
+      (reselect) => {
+        this.transport = null;
+        this.transportFinger = null;
+        const info = this.platform.windowInfo();
+        this.layout = createLayout(info);
+        this.dpr = Math.min(info.pixelRatio || 1, 2);
+        this.renderer.resize();
+        this.view.resize(this.layout, this.dpr);
+        if (reselect) this.station.reselect();
+        else this.station.returnFromRun();
+      },
+      false,
+      { ...config, phase: this.station.phase, pause: this.station.pause },
+    );
+    this.resizeTransport();
+  }
+  menuTouch(method, event) {
+    if (!this.station?.active || this.p3.panel.active) return false;
+    if (this.paused) return true;
+    const points = Array.from(event.changedTouches || []);
+    if (method === 'down' && !this.menuFinger && points.length) {
+      const p = points[0];
+      this.menuFinger = {
+        id: p.identifier,
+        start: p.clientY,
+        y: p.clientY,
+        x: p.clientX,
+        moved: false,
+      };
+    } else if (method === 'cancel') this.menuFinger = null;
+    else {
+      const f = this.menuFinger;
+      const p = points.find((t) => t.identifier === f?.id);
+      if (p && method === 'move') {
+        if (Math.hypot(p.clientX - f.x, p.clientY - f.start) > 6) f.moved = true;
+        if (f.moved) {
+          this.stationView.scroll(f.y - p.clientY);
+          this.menuPaintedAt = null;
+        }
+        f.y = p.clientY;
+      }
+      if (p && method === 'up') {
+        this.menuFinger = null;
+        if (!f.moved && Math.hypot(p.clientX - f.x, p.clientY - f.start) < 8)
+          this.stationView.tap(p.clientX, p.clientY);
+        this.menuPaintedAt = null;
+      }
+    }
+    return true;
+  }
   resizeTransport() {
     const i = this.platform.windowInfo();
     this.transport.resize(
@@ -248,6 +314,8 @@ export class NativeGame {
     return true;
   }
   resize() {
+    this.menuPaintedAt = null;
+    this.menuFinger = null;
     if (this.transport) {
       this.transportFinger = null;
       this.transport.cancel();
@@ -271,6 +339,7 @@ export class NativeGame {
     this.panelPaintedAt = null;
   }
   suspend() {
+    this.menuFinger = null;
     this.transportFinger = null;
     this.transport?.cancel();
     this.panelFinger = null;
@@ -396,7 +465,8 @@ export class NativeGame {
       if (contains(l.share, x, y)) return 'share';
       return null;
     }
-    if (!this.skill && this.game.placed === 0) {
+    if (this.station && !this.skill && contains(l.dispatchOpen, x, y)) return 'pause';
+    if (!this.station && !this.skill && this.game.placed === 0) {
       if (this.p3.flags.liveOpsEnabled && contains(l.p3Live, x, y)) return 'p3Live';
       if (contains(l.dispatchOpen, x, y)) return 'dispatchOpen';
       if (contains(l.challengeOpen, x, y)) return 'center:open';
@@ -417,6 +487,7 @@ export class NativeGame {
     return true;
   }
   touchStart(event) {
+    if (this.menuTouch('down', event)) return;
     if (this.transportTouch('down', event)) return;
     if (this.paused) return;
     if (this.p3.panel.active) {
@@ -472,6 +543,7 @@ export class NativeGame {
     }
   }
   touchMove(event) {
+    if (this.menuTouch('move', event)) return;
     if (this.transportTouch('move', event)) return;
     if (this.paused) return;
     if (this.p3.panel.active) {
@@ -487,6 +559,7 @@ export class NativeGame {
     for (const p of event.changedTouches || []) this.updateDrag(p);
   }
   touchEnd(event) {
+    if (this.menuTouch('up', event)) return;
     if (this.transportTouch('up', event)) return;
     if (this.p3.panel.active) {
       const f = this.panelFinger;
@@ -507,12 +580,15 @@ export class NativeGame {
       const press = this.pressed.get(p.identifier);
       this.pressed.delete(p.identifier);
       if (press && press.key === this.controlAt(p.clientX, p.clientY) && this.enabled(press.key)) {
+        if (this.station && press.key === 'p3Live') { this.station.tab('activity-hub'); return; }
         if (press.key === 'p3Live' || press.key === 'p3Garage') {
           this.cancelDrag();
           this.panelPaintedAt = null;
           this.p3.panel.open(press.key === 'p3Live' ? 'live' : 'mon');
           return;
         }
+        if (press.key === 'pause' || (this.station && press.key === 'skillExit' && !this.skillResult)) { this.station.pause(); return; }
+        if (this.station && ['newRun','skillExit','center:leave'].includes(press.key)) { this.station.returnFromRun(); return; }
         if (press.key === 'restart') this.restart();
         if (press.key === 'newRun' || press.key === 'dispatchOpen') this.openDispatch();
         if (press.key === 'dispatchClose') this.dispatch = null;
@@ -552,6 +628,7 @@ export class NativeGame {
     }
   }
   touchCancel(event) {
+    if (this.menuTouch('cancel', event)) return;
     if (this.transportTouch('cancel', event)) return;
     this.panelFinger = null;
     const points = event.changedTouches || [];
@@ -713,6 +790,7 @@ export class NativeGame {
     const result = this.skill.finish();
     if (!result) return;
     this.p3.settle(this.runId, this.skill, result);
+    this.station?.phase('classic-result');
     this.skillResult = this.skill.order
       ? { ...result, ...this.haulingRecords.finish(this.skill.order, result) }
       : { ...result, saved: !result.completed || this.skillRecords.complete(this.skill.config, result.score) };
@@ -835,6 +913,7 @@ export class NativeGame {
     this.p3.begin(liveToken);
     this.skill = next;
     this.game = this.skill?.game ?? createLoadingGame(Matter, seed, liveToken ? { ...options, supplyVersion: 1 } : options, order);
+    this.station?.phase('classic-game');
     this.orderStatus = transportProgress(this.game, Matter);
     this.transportBoard = null;
     this.skillBoard = null;
@@ -921,6 +1000,25 @@ export class NativeGame {
     this.skill?.autoCheckout();
   }
   frame(now) {
+    if (this.station?.active && !this.p3.panel.active && !this.hidden) {
+      if (this.pendingInvitation && !this.station.modal) {
+        const entry = this.pendingInvitation;
+        this.pendingInvitation = null;
+        this.station.invitation(entry);
+      }
+      if (this.menuPaintedAt == null || now - this.menuPaintedAt >= 1000) {
+        const ctx = this.platform.screen.getContext('2d');
+        const info = this.platform.windowInfo();
+        const scale = this.platform.screen.width / info.windowWidth;
+        ctx.setTransform(scale, 0, 0, scale, 0, 0);
+        this.stationView.draw(ctx, info.windowWidth, info.windowHeight, {
+          top: Math.max(info.safeArea?.top || 0, info.capsule?.bottom || 0),
+          bottom: Math.max(0, info.windowHeight - (info.safeArea?.bottom ?? info.windowHeight)),
+        });
+        this.menuPaintedAt = now;
+      }
+      return;
+    }
     if (this.transport) {
       if (!this.hidden) this.transport.frame(now);
       return;
@@ -936,6 +1034,7 @@ export class NativeGame {
     }
     if (!this.paused) this.step(dt);
     if (!this.hidden) {
+      if (this.result && !this.departure.active) this.station?.phase('classic-result');
       const hint = this.onboardingHint;
       this.renderer.render(this.paused ? 0 : dt, this.time, this.departure.progress, hint, this.riskNotice);
       this.view.render(this, this.time, hint);
@@ -943,7 +1042,7 @@ export class NativeGame {
   }
 }
 
-export async function startNativeGame(wx, schedule = requestAnimationFrame, transportFactory = null) {
+export async function startNativeGame(wx, schedule = requestAnimationFrame, transportFactory = null, installPages) {
   const platform = createPlatform(wx),
     info = platform.windowInfo(),
     ctx = platform.screen.getContext('2d');
@@ -975,6 +1074,7 @@ export async function startNativeGame(wx, schedule = requestAnimationFrame, tran
   try {
     const art = await loadNativeArt(platform);
     app = new NativeGame(platform, art, undefined, foregroundQuery, transportFactory);
+    installPages?.(app, art);
     if (hidden) app.suspend();
     const loop = (now) => {
       app.frame(now);

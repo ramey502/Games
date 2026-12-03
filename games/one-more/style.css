@@ -1464,16 +1464,16 @@ progress[hidden],
 }
 #p3-live-open { top: 2px; left: 50%; transform: translateX(-50%); width: 79px; height: 36px; }
 #p3-garage-open { top: 14px; right: 139px; height: 29px; padding: 0 9px; }
-#p3-screen { position: absolute; inset: 0; z-index: 18; touch-action: none; }
-#p3-canvas { display: block; width: 100%; height: 100%; outline-offset: -3px; }
-#p3-screen button {
+#p3-screen, #station-screen { position: absolute; inset: 0; z-index: 18; touch-action: none; }
+#p3-canvas, #station-screen canvas { display: block; width: 100%; height: 100%; outline-offset: -3px; }
+#p3-screen button, #station-screen button {
   position: absolute;
   padding: 0;
   border: 0;
   background: transparent;
   box-shadow: none;
 }
-#p3-screen button:focus-visible { outline: 3px solid #974e18; outline-offset: -3px; }
+#p3-screen button:focus-visible, #station-screen button:focus-visible { outline: 3px solid #974e18; outline-offset: -3px; }
 
 #result-rewards {
   color: #395c39;
@@ -1511,3 +1511,12 @@ progress[hidden],
   min-height: 42px;
   margin-bottom: 6px;
 }
+
+#station-screen { z-index:17; box-sizing:border-box; padding-top:env(safe-area-inset-top); padding-bottom:env(safe-area-inset-bottom); }
+#station-screen canvas { position:absolute; inset:0; }
+#game-pause { top:2px; left:8px; width:64px; height:35px; }
+#current-car { position:absolute; top:11px; left:80px; z-index:2; color:#613c26; background:#fff1d8e8; border-radius:9px; padding:2px 8px; font-weight:bold; font-size:12px; pointer-events:none; }
+#app[data-page="classic-result"] #game-pause, #app[data-page="classic-result"] #current-car { display:none; }
+#app #career-goal { display:none; }
+#app:has(#skill-hud:not([hidden])) #current-car, #app:has(#transport-hud:not([hidden])) #current-car { display:none; }
+#app:has(#skill-hud:not([hidden])) #game-pause { display:none; }

@@ -1,8 +1,8 @@
 // Canvas uses the same coordinates and controls as the native panel. Transparent
 // buttons mirror its visible controls for keyboard, mouse and assistive input.
-export function mountP3Panel(panel, assets, onReturn) {
-  const screen = document.getElementById('p3-screen');
-  const canvas = document.getElementById('p3-canvas');
+export function mountP3Panel(panel, assets, onReturn, id = 'p3-screen') {
+  const screen = document.getElementById(id);
+  const canvas = screen.querySelector('canvas');
   const ctx = canvas.getContext('2d');
   const buttons = document.createElement('div');
   screen.append(buttons);
@@ -13,7 +13,7 @@ export function mountP3Panel(panel, assets, onReturn) {
     lastSecond,
     pointer = null;
   function draw() {
-    if (!panel.active) return;
+    if (!panel.active || screen.hidden) return;
     const w = screen.clientWidth,
       h = screen.clientHeight;
     const scale = Math.min(devicePixelRatio || 1, 2);
@@ -22,7 +22,8 @@ export function mountP3Panel(panel, assets, onReturn) {
       canvas.height = Math.round(h * scale);
     }
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
-    panel.draw(ctx, w, h, { assets });
+    const style = getComputedStyle(screen);
+    panel.draw(ctx, w, h, { assets, top: parseFloat(style.paddingTop) || 0, bottom: parseFloat(style.paddingBottom) || 0 });
     const signature = JSON.stringify(
       panel.controls.map(({ x, y, w, h, label }) => [x, y, w, h, label]),
     );
@@ -102,7 +103,7 @@ export function mountP3Panel(panel, assets, onReturn) {
   return {
     open(kind, button) {
       opener = button;
-      panel.open(kind);
+      panel.open?.(kind);
       screen.hidden = !panel.active;
       draw();
       buttons.firstElementChild?.focus({ preventScroll: true });
@@ -113,7 +114,7 @@ export function mountP3Panel(panel, assets, onReturn) {
       lastLayout = '';
       buttons.replaceChildren();
       opener?.focus({ preventScroll: true });
-      onReturn();
+      onReturn?.();
     },
     refresh() {
       const second = Math.floor(Date.now() / 1000);

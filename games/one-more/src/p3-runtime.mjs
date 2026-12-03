@@ -15,6 +15,8 @@ export function createP3Runtime({
   onStart,
   onShare,
   onClose,
+  openActivities,
+  parentLabel,
   flags = P3_FLAGS,
 }) {
   const mon = createCosmeticInventory({ ...storage, flags });
@@ -27,7 +29,7 @@ export function createP3Runtime({
     mon,
     flags,
     getVehicle: previewVehicle,
-    onClose,
+    onClose, openActivities, parentLabel,
     onShare,
     onStart(kind) {
       const token = live.start(kind);
