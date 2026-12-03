@@ -18,7 +18,7 @@ const rect = (x, y, width, height) => ({
   bottom: y + height,
 });
 
-export function centerLayout(layout, page) {
+export function centerLayout(layout, page, transportPreview = false) {
   const { width, height, top, bottom } = layout;
   const panelWidth = Math.min(356, width - 26);
   const available = height - top - bottom;
@@ -39,11 +39,13 @@ export function centerLayout(layout, page) {
   const controls = {};
   let cards = [];
   if (page === 'home') {
-    const cardHeight = Math.min(113, (panelHeight - 140) / 3 - 6);
+    const entryHeight = transportPreview ? 43 : 0;
+    if (transportPreview) controls.transport = rect(panel.x+14,panel.y+60,contentWidth,38);
+    const cardHeight = Math.min(113, (panelHeight - 140 - entryHeight) / 3 - 6);
     cards = ['daily', 'friend', 'training'].map((key, i) => {
       const r = rect(
         panel.x + 12,
-        panel.y + 64 + i * (cardHeight + 7),
+        panel.y + 64 + entryHeight + i * (cardHeight + 7),
         panelWidth - 24,
         cardHeight,
       );
@@ -75,7 +77,7 @@ export function centerLayout(layout, page) {
 
 export function renderChallengeCenter(ctx, art, app) {
   const { page, invitation, historyTab, shareError } = app.center;
-  const { panel, controls, cards } = centerLayout(app.layout, page);
+  const { panel, controls, cards } = centerLayout(app.layout, page, !!app.transportFactory);
   const order = page === 'invite' ? invitation.order : app.skill?.order;
   const result = app.skillResult;
   const mid = panel.x + panel.width / 2;
@@ -83,6 +85,7 @@ export function renderChallengeCenter(ctx, art, app) {
   const muted = '#7e5535';
   const w = panel.width - 30;
   const labels = {
+    transport: '运输挑战 · 体验',
     close: '返回搬运站',
     orders: '运输订单',
     history: '历史成绩',

@@ -12,7 +12,7 @@ import {
 import { challengeQuery } from './hauling-challenges.mjs';
 import { shareResult } from './share.mjs';
 
-export function createChallengeCenter(records, skills, act) {
+export function createChallengeCenter(records, skills, act, transportPreview = false) {
   const find = (id) => document.getElementById(id);
   const modal = find('challenge-center');
   const gameControls = [document.querySelector('.masthead'), find('stage'), find('workbench')];
@@ -62,6 +62,7 @@ export function createChallengeCenter(records, skills, act) {
     if (page === 'home') {
       title = '搬运挑战';
       subtitle = '每天一单 · 好友同货';
+      if (transportPreview) button(body, '运输挑战 · 体验', 'transport', true);
       for (const item of centerCards(records, invitation, skills)) {
         const card = node('section', '', `challenge-card challenge-${item.id}`);
         card.append(node('h3', item.title), node('p', item.subtitle));

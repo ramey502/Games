@@ -7,10 +7,20 @@ import { NATIVE_ART } from '../assets.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const lab = process.env.ONE_MORE_CART_LAB === '1';
-const output = path.join(root, lab ? 'build/transport-play-014' : process.env.ONE_MORE_P4_PREVIEW === '1' ? 'build/p4-preview' : 'build/wechatgame');
+const transportPreview = buildFlags.__ONE_MORE_TRANSPORT_PREVIEW__ && !lab;
+let directory = process.env.ONE_MORE_P4_PREVIEW === '1' ? 'build/p4-preview' : 'build/wechatgame';
+let entry = 'minigame/entry.mjs';
+if (lab) {
+  directory = 'build/transport-play-014';
+  entry = 'tools/cart-lab-wechat.mjs';
+} else if (transportPreview) {
+  directory = 'build/transport-int-015';
+  entry = 'tools/transport-preview-wechat.mjs';
+}
+const output = path.join(root, directory);
 await mkdir(output, { recursive: true });
 await build({
-  entryPoints: [path.join(root, lab ? 'tools/cart-lab-wechat.mjs' : 'minigame/entry.mjs')],
+  entryPoints: [path.join(root, entry)],
   outfile: path.join(output, 'game.js'),
   bundle: true,
   format: 'cjs',

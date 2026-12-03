@@ -23,8 +23,10 @@ createServer(async (request, response) => {
     const requested = pathname === '/' ? '/index.html' : pathname;
     const labFile = process.env.ONE_MORE_CART_LAB === '1' &&
       ['/tools/dynamic-cart.html', '/tools/dynamic-cart.mjs', '/tools/cart-lab-view.mjs'].includes(requested);
+    const previewFile = buildFlags.__ONE_MORE_TRANSPORT_PREVIEW__ &&
+      ['/tools/transport-browser.mjs', '/tools/cart-lab-view.mjs', '/tools/dynamic-cart.mjs'].includes(requested);
     if (
-      !labFile && !/^\/(?:index\.html$|style\.css$|icon\.svg$|src\/|minigame\/draw\.mjs$|assets\/|node_modules\/matter-js\/build\/matter\.min\.js$)/.test(
+      !previewFile && !labFile && !/^\/(?:index\.html$|style\.css$|icon\.svg$|src\/|minigame\/draw\.mjs$|assets\/|node_modules\/matter-js\/build\/matter\.min\.js$)/.test(
         requested,
       )
     )

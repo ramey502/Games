@@ -1,4 +1,6 @@
 // Shared by H5 and WeChat. An RC build can disable all P3 entry points.
+export const transportPreviewEnabled = typeof __ONE_MORE_TRANSPORT_PREVIEW__ !== 'undefined' && __ONE_MORE_TRANSPORT_PREVIEW__;
+
 const enabled = typeof __ONE_MORE_P3__ === 'undefined' || __ONE_MORE_P3__;
 
 const live = enabled && (typeof __ONE_MORE_LIVE__ === 'undefined' || __ONE_MORE_LIVE__);

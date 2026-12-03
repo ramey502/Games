@@ -1,7 +1,7 @@
 import { lazyNight } from './theme-assets.mjs';
 import { configureArt, uiRects } from './art-textures.mjs';
 
-import { P3_FLAGS } from './p3-flags.mjs';
+import { P3_FLAGS, transportPreviewEnabled } from './p3-flags.mjs';
 
 function image(name) {
   const asset = new Image();
@@ -45,11 +45,13 @@ export async function loadArt(onThemeReady) {
     { foam, toolbox, ballast, stool, pot, basket, fridge, gramophone },
     { flatbed, tricycle, shortbed },
   );
+  const art = { yard, logo };
   for (const [name, rect] of Object.entries(uiRects)) {
-    exposeSprite(ui, name, rect);
+    const sprite = exposeSprite(ui, name, rect);
+    if (transportPreviewEnabled && ['plaque', 'primary', 'coin'].includes(name)) art[name] = sprite;
   }
   exposeSprite(logo, 'logo', [0, 0, logo.width, logo.height]);
-  return lazyNight({ yard, logo }, P3_FLAGS.cosmeticsEnabled, () => image('night-market'), onThemeReady);
+  return lazyNight(art, P3_FLAGS.cosmeticsEnabled, () => image('night-market'), onThemeReady);
 }
 
 // Slice the atlases once, at startup. CSS then reuses the original artwork.
@@ -59,4 +61,5 @@ function exposeSprite(atlas, name, rect) {
   canvas.height = rect[3];
   canvas.getContext('2d').drawImage(atlas, ...rect, 0, 0, canvas.width, canvas.height);
   document.documentElement.style.setProperty(`--art-${name}`, `url("${canvas.toDataURL()}")`);
+  return canvas;
 }

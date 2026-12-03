@@ -40,6 +40,7 @@ import {
   canUseVehicle,
 } from './career.mjs';
 
+import { transportPreviewEnabled } from './p3-flags.mjs';
 import { createP3Runtime } from './p3-runtime.mjs';
 import { mountP3Panel } from './p3-browser.mjs';
 import { resolveYard } from './cosmetic-art.mjs';
@@ -112,7 +113,8 @@ const skillRecords = createSkillRecords({
   read: () => JSON.parse(localStorage.getItem(SKILL_RECORD_KEY) || 'null'),
   write: (value) => localStorage.setItem(SKILL_RECORD_KEY, JSON.stringify(value)),
 });
-const center = createChallengeCenter(haulingRecords, skillRecords, useCenter);
+const center = createChallengeCenter(haulingRecords, skillRecords, useCenter, transportPreviewEnabled);
+let transportOpening = false;
 let lastTime = 0,
   accumulator = 0,
   suspended = false;
@@ -855,7 +857,19 @@ function startChallenge(challenge) {
   }
   restart(game.seed, freeRun.options, challenge);
 }
-function useCenter(action) {
+async function useCenter(action) {
+  if (action === 'transport' && transportPreviewEnabled && centerPage === 'home' && !transportOpening) {
+    transportOpening = true;
+    try {
+      const { openTransport } = await import('../tools/transport-browser.mjs');
+      if (centerPage === 'home') openTransport(p3Art, career.snapshot, () => showCenter('home'));
+    } catch {
+      const status = $('challenge-share-status');
+      status.hidden = false;
+      status.textContent = '运输体验暂时无法打开，请再试一次。';
+    } finally { transportOpening = false; }
+    return;
+  }
   if (action === 'close') {
     if (centerPage === 'invalid' || centerPage === 'invite') invitation = null;
     showCenter(null);

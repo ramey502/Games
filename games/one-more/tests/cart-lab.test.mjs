@@ -294,3 +294,47 @@ test('a loss-triggered stop remains interrupted after coasting past the fixed li
   assert.ok(r.score > 0);
   assert.equal(r.score + r.deduct, r.before);
 });
+
+test('transport preview compares like outcomes and persists only an arrived same-group best', async () => {
+  const { createFareBook } = await import('../tools/cart-lab-view.mjs');
+  const saved = new Map();
+  const storage = { read: (key) => saved.get(key), write: (key, value) => saved.set(key, value) };
+  const game = (outcome, score, routeVersion = 'finish1') => ({
+    mode: 'C',
+    runState: 'settled',
+    departed: true,
+    rule: 'play014.1',
+    seed: 0,
+    vehicle: { id: 'trolley' },
+    model: 'B1',
+    profile: 'gentle',
+    supplyVersion: 2,
+    route: { outcome, layout: { version: routeVersion } },
+    score,
+    cargo: [{ secured: true }],
+    lost: 0,
+  });
+  const session = createFareBook(storage);
+  assert.equal(session.close(game('interrupted', 106)).previous, null);
+  assert.equal(saved.size, 0);
+  assert.deepEqual(session.close(game('arrived', 76)), { amount: 76, previous: null, best: 76 });
+  assert.deepEqual(session.close(game('short', 54)), { amount: 54, previous: 106 });
+  assert.deepEqual(session.close(game('arrived', 16)), { amount: 16, previous: 76, best: 76 });
+  assert.deepEqual(createFareBook(storage).close(game('arrived', 20)), {
+    amount: 20,
+    previous: null,
+    best: 76,
+  });
+  assert.equal(saved.size, 1);
+  assert.ok([...saved.keys()][0].startsWith('one-more-transport-preview-v1/'));
+  assert.equal(session.close(game('arrived', 40, 'another')).previous, null);
+  assert.equal(session.close({ ...game('arrived', 80), runState: 'abandoned' }), null);
+  const offline = createFareBook({
+    read: () => '{',
+    write() {
+      throw Error('unavailable');
+    },
+  });
+  assert.equal(offline.close(game('arrived', 76)).best, 76);
+  assert.equal(offline.close(game('arrived', 12)).best, 76);
+});
