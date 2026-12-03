@@ -2,6 +2,8 @@ import { build } from 'esbuild';
 import { cp, mkdir, readFile, writeFile, readdir, stat, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { buildFlags } from '../../tools/p3-build-flags.mjs';
+import { NATIVE_ART } from '../assets.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const output = path.join(root, 'build/wechatgame');
@@ -15,23 +17,17 @@ await build({
   target: 'es2018',
   minify: true,
   legalComments: 'eof',
-  define: { __ONE_MORE_DEBUG__: process.env.ONE_MORE_DEBUG === '1' ? 'true' : 'false' },
+  define: { ...Object.fromEntries(Object.entries(buildFlags).map(([key,value]) => [key,String(value)])), __ONE_MORE_DEBUG__: process.env.ONE_MORE_DEBUG === '1' ? 'true' : 'false' },
 });
-await cp(path.join(root, 'minigame/assets'), path.join(output, 'assets'), {
-  recursive: true,
-  filter: (source) =>
-    !['night-market.png', 'logo-diedie.png', 'rotate-base-v3.png', 'rotate-arrow.png'].some(
-      (name) => source.endsWith('/' + name),
-    ),
-});
-// Remove retired runtime artwork from generated output; keep all source artwork.
-for (const name of [
-  'night-market.png',
-  'logo-diedie.png',
-  'rotate-base-v3.png',
-  'rotate-arrow.png',
-])
-  await rm(path.join(output, 'assets', name), { force: true });
+const assetDir = path.join(output, 'assets');
+const sourceAssets = path.join(root, 'minigame/assets');
+const runtimeFiles = new Set(NATIVE_ART.filter(name => (buildFlags.__ONE_MORE_P3__ && buildFlags.__ONE_MORE_COSMETICS__) || name !== 'night-market').map(name => name + '.png'));
+await mkdir(assetDir, { recursive: true });
+for (const name of await readdir(assetDir)) {
+  if (!runtimeFiles.has(name))
+    await rm(path.join(assetDir, name), { recursive: true, force: true });
+}
+for (const name of runtimeFiles) await cp(path.join(sourceAssets, name), path.join(assetDir, name));
 await cp(path.join(root, 'minigame/game.json'), path.join(output, 'game.json'));
 const config = JSON.parse(await readFile(path.join(root, 'minigame/project.config.json'), 'utf8'));
 if (process.env.ONE_MORE_APP_ID) config.appid = process.env.ONE_MORE_APP_ID;

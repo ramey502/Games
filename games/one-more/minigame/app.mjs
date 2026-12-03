@@ -6,8 +6,11 @@ import {
 } from '../src/interaction.mjs';
 import { GAME_NAME } from '../src/brand.mjs';
 import { createOnboarding } from '../src/onboarding.mjs';
+import { createRiskPresentation, describeCheckout, summarizeFreight } from '../src/risk-presentation.mjs';
 import Matter from 'matter-js';
-import { createGame } from '../src/physics.mjs';
+import {
+  createLoadingGame, createOrderRecords, ORDER_RECORD_KEY, orderReceipt, transportOrders, transportProgress,
+} from '../src/transport-orders.mjs';
 import { createRenderer } from '../src/art.mjs';
 import { createSound } from '../src/sound.mjs';
 import { createPlatform } from './platform.mjs';
@@ -16,10 +19,19 @@ import { createLayout, contains } from './layout.mjs';
 import { createView } from './view.mjs';
 import { text } from './draw.mjs';
 import { recordProgress, freshSeed } from '../src/challenge.mjs';
-import { createDeparture } from '../src/feedback.mjs';
-import { VEHICLES, setupOptions, recordKey, readVehicleRecord } from '../src/routes.mjs';
+import { bridgeContactPoints, createDeparture } from '../src/feedback.mjs';
+import { setupOptions } from '../src/routes.mjs';
+import { createVehicleRecords, garagePreviewGoal, garageStars, previewVehicle, receiptGoal, vehicleCards } from '../src/vehicle-mastery.mjs';
+import { SKILLS, skillCards, startSkill } from '../src/skill-challenges.mjs';
+import { challengeQuery, currentFriendSeed, dailyOrder, EXPIRED_INVITATION, friendOrder, readChallengeEntry, startHaul } from '../src/hauling-challenges.mjs';
+import { createHaulingRecords } from '../src/hauling-records.mjs';
+import { drawChallengeShareCard, shareCopy } from '../src/challenge-presentation.mjs';
+import { centerLayout } from './challenge-view.mjs';
+import { createSkillRecords, SKILL_RECORD_KEY } from '../src/skill-challenge-records.mjs';
 import { MIN_FREIGHT, MAX_FREIGHT } from '../src/shapes.mjs';
 import { createCareer, newRunId, availableSetup, canUseVehicle } from '../src/career.mjs';
+
+import { createP3Runtime } from '../src/p3-runtime.mjs';
 
 export function sharePayload(result, imageUrl) {
   const score = result?.score || 0,
@@ -52,13 +64,32 @@ export function readFriendScore(query) {
 }
 
 export class NativeGame {
-  constructor(platform, art, seed) {
+  constructor(platform, art, seed, launchQuery = platform.wx.getLaunchOptionsSync?.()?.query) {
     this.platform = platform;
     this.wx = platform.wx;
     this.career = createCareer(platform.careerStorage);
     this.runId = newRunId();
-    this.game = createGame(Matter, seed, this.career.snapshot.preferred);
+    this.game = createLoadingGame(Matter, seed, this.career.snapshot.preferred);
     this.dispatch = null;
+    this.transportBoard = null;
+    this.orderStatus = null;
+    this.orderRecords = createOrderRecords({
+      read: () => this.wx.getStorageSync(ORDER_RECORD_KEY),
+      write: (value) => this.wx.setStorageSync(ORDER_RECORD_KEY, value),
+    });
+    this.skill = null;
+    this.skillBoard = null;
+    this.skillResult = null;
+    this.freeRun = null;
+    this.center = { page: null, invitation: null, historyTab: 'daily' };
+    this.haulingRecords = createHaulingRecords({
+      read: (key) => this.wx.getStorageSync(key),
+      write: (key, value) => this.wx.setStorageSync(key, value),
+    });
+    this.skillRecords = createSkillRecords({
+      read: () => this.wx.getStorageSync(SKILL_RECORD_KEY),
+      write: (value) => this.wx.setStorageSync(SKILL_RECORD_KEY, value),
+    });
     this.rotationHelp = rotationHelp({
       read: () => this.wx.getStorageSync(ROTATION_HELP_KEY),
       write: (value) => this.wx.setStorageSync(ROTATION_HELP_KEY, value),
@@ -76,8 +107,10 @@ export class NativeGame {
     this.result = null;
     this.departure = createDeparture();
     this.incomePulse = null;
+    this.risk = createRiskPresentation();
     this.shareImage = null;
-    this.best = readVehicleRecord(platform.readBest, setupOptions(this.game));
+    this.records = createVehicleRecords(platform.readBest, platform.saveBest);
+    this.best = this.records.best(this.game.vehicle.id);
     this.recordTarget = this.best;
     this.recordCelebrated = false;
     this.toast = null;
@@ -86,8 +119,9 @@ export class NativeGame {
     this.accumulator = 0;
     this.hidden = false;
     this.sound = createSound(() => this.wx.createWebAudioContext());
-    this.layout = createLayout(platform.windowInfo());
-    this.dpr = Math.min(platform.windowInfo().pixelRatio || 1, 2);
+    const info = platform.windowInfo();
+    this.layout = createLayout(info);
+    this.dpr = Math.min(info.pixelRatio || 1, 2);
     this.stageCanvas = platform.createCanvas();
     this.renderer = createRenderer(
       this.stageCanvas,
@@ -99,10 +133,22 @@ export class NativeGame {
         reducedMotion: false,
         observeResize: false,
         Matter,
+        isHolding: () => this.activePointer !== null,
       },
     );
+    this.p3 = createP3Runtime({
+      art, storage: {read:key => this.wx.getStorageSync(key), write:(key,value) => this.wx.setStorageSync(key,value)},
+      game:() => this.game, previewVehicle:() => this.dispatch?.preview ?? this.dispatch?.vehicle ?? this.game.vehicle.id,
+      onStart:token => {
+        this.p3.panel.close();
+        this.restart(freshSeed(this.game.seed), setupOptions(this.game), null, null, token);
+      },
+      onShare:text => this.wx.shareAppMessage({title:text}),
+      onClose:() => {this.panelFinger = null; this.view.resize(this.layout, this.dpr);},
+    });
     this.view = createView(platform, art);
     this.view.resize(this.layout, this.dpr);
+    this.panelPaintedAt = null;
     this.wx.onTouchStart((event) => this.touchStart(event));
     this.wx.onTouchMove((event) => this.touchMove(event));
     this.wx.onTouchEnd((event) => this.touchEnd(event));
@@ -110,32 +156,68 @@ export class NativeGame {
     this.wx.onWindowResize?.(() => this.resize());
     this.wx.showShareMenu({});
     this.wx.onShareAppMessage(() =>
-      sharePayload(
-        this.result || {
-          score: this.game.score,
-          delivered: this.game.cargo.filter((p) => p.secured).length,
-        },
-        this.result ? this.shareImage : null,
-      ),
+      this.skill?.order && this.skillResult
+        ? this.challengePayload()
+        : sharePayload(
+          this.skill ? null : this.result || {
+            score: this.game.score,
+            delivered: this.game.cargo.filter((p) => p.secured).length,
+          },
+          this.result ? this.shareImage : null,
+        ),
     );
-    const friend = readFriendScore(this.wx.getLaunchOptionsSync?.().query);
+    this.readEntry(launchQuery);
+  }
+  readEntry(query) {
+    const entry = readChallengeEntry(query);
+    if (entry) {
+      const current = this.skill?.order;
+      const incoming = entry.order;
+      if (current?.opponent && incoming?.seed === current.seed &&
+          ['score', 'delivered', 'lost'].every((key) => incoming.opponent[key] === current.opponent[key]))
+        return;
+      if (this.p3.panel.active) this.p3.panel.close();
+      this.center.invitation = entry;
+      if (!this.skill && !this.game.placed && !this.skillBoard) this.openCenter();
+      else this.notify('收到挑战单，回到搬运挑战可查看');
+      return;
+    }
+    const friend = readFriendScore(query);
     if (friend) this.notify(`好友装了 ${friend.delivered} 件 · 运费 ¥${friend.score}`);
   }
   get paused() {
     return this.hidden || this.layout.width > this.layout.height;
   }
   get onboardingHint() {
-    if (this.dispatch || this.result || this.game.phase !== 'ready') return null;
+    if (this.dispatch || this.center.page || this.result || this.game.phase !== 'ready') return null;
+    if (this.skill)
+      return this.selected?.rotationHint && !this.selected.dragging && this.activePointer === null
+        ? { kind: 'rotation', age: this.selected.age } : null;
     return this.onboarding.hint({
       selected: this.selected,
       activePointer: this.activePointer,
       rotationNeeded: this.rotationHelp.needed,
     });
   }
+  get riskNotice() {
+    return this.activePointer === null && !this.dispatch && !this.result ? this.risk.notice : null;
+  }
+  get dispatchBest() {
+    return this.dispatchCards?.find(({ id }) => id === this.dispatch?.vehicle)?.mastery?.best ?? 0;
+  }
+  refreshDispatch() {
+    this.dispatchCards = vehicleCards(this.career.snapshot, this.records.best);
+    this.refreshDispatchGoal();
+  }
+  refreshDispatchGoal() {
+    const preview = this.dispatchCards.find(({ id }) => id === (this.dispatch.preview ?? this.dispatch.vehicle));
+    this.dispatchGoal = garagePreviewGoal(this.career.snapshot, preview, garageStars(this.dispatchCards));
+  }
   isPressed(key) {
     return [...this.pressed.values()].some((p) => p.key === key);
   }
   notify(message, warn = false) {
+    this.risk.clear();
     this.toast = { message, warn, until: this.time + 1.8 };
   }
   resize() {
@@ -144,13 +226,24 @@ export class NativeGame {
     this.lastTime = 0;
     this.accumulator = 0;
     const info = this.platform.windowInfo();
-    this.layout = createLayout(info);
-    this.dpr = Math.min(info.pixelRatio || 1, 2);
+    const next = createLayout(info);
+    const dpr = Math.min(info.pixelRatio || 1, 2);
+    if (dpr === this.dpr &&
+        ['width', 'height', 'top', 'bottom', 'safeTop'].every((key) => next[key] === this.layout[key]))
+      return;
+    this.layout = next;
+    this.dpr = dpr;
     this.renderer.resize();
     this.view.resize(this.layout, this.dpr);
+    this.panelPaintedAt = null;
   }
   suspend() {
+    this.panelFinger = null;
     this.hidden = true;
+    this.risk.clear();
+    this.renderer.clearWobble();
+    this.incomePulse = null;
+    this.toast = null;
     this.cancelDrag();
     this.pressed.clear();
     this.accumulator = 0;
@@ -161,9 +254,9 @@ export class NativeGame {
     this.hidden = false;
     this.resize();
     this.sound.resume();
-    this.career.flush();
-    const friend = readFriendScore(options?.query);
-    if (friend) this.notify(`好友装了 ${friend.delivered} 件 · 运费 ¥${friend.score}`);
+    if (!this.skill && !this.skillBoard && !this.center.page) this.career.flush();
+    if (this.dispatch) this.refreshDispatch();
+    this.readEntry(options?.query);
   }
   select(shape) {
     if (this.game.phase !== 'ready') return;
@@ -173,6 +266,7 @@ export class NativeGame {
         x: 180,
         y: this.game.top - Math.max(shape.width, shape.height) / 2 - 70,
         angle: 0,
+        turns: 0,
         visualAngle: 0,
         dragging: false,
         age: 0,
@@ -180,12 +274,15 @@ export class NativeGame {
       };
       this.sound.play('select');
     }
-    this.onboarding.interact();
+    if (!this.skill) this.onboarding.interact();
+    this.risk.clear();
+    this.renderer.clearWobble();
   }
   rotate() {
     if (!this.selected || this.game.phase !== 'ready') return;
     this.sound.unlock();
     this.selected.angle += Math.PI / 2;
+    this.selected.turns++;
     const s = this.selected,
       w =
         Math.abs(Math.cos(s.angle)) * s.shape.width + Math.abs(Math.sin(s.angle)) * s.shape.height;
@@ -193,7 +290,7 @@ export class NativeGame {
     s.x = pos.x;
     s.y = pos.y;
     if (s.dragging && this.gesture?.point) this.updateDrag(this.gesture.point);
-    this.rotationHelp.learn();
+    if (!this.skill) this.rotationHelp.learn();
     this.selected.rotationHint = false;
     this.sound.play('rotate');
     this.platform.vibrate(false);
@@ -210,17 +307,18 @@ export class NativeGame {
     if (Math.hypot(x - this.gesture.x, y - this.gesture.y) > 7) this.gesture.moved = true;
     if (!this.gesture.moved || !contains(this.layout.stage, x, y)) return;
     this.gesture.point = { identifier: point.identifier, clientX: x, clientY: y };
-    const p = this.renderer.worldPoint(x, y),
+    const p = this.renderer.worldPoint(x, y, 44),
       top = this.renderer.worldPoint(x, this.layout.stage.y + 49).y,
       s = this.selected;
     const h =
       Math.abs(Math.cos(s.angle)) * s.shape.height + Math.abs(Math.sin(s.angle)) * s.shape.width;
     const w =
       Math.abs(Math.cos(s.angle)) * s.shape.width + Math.abs(Math.sin(s.angle)) * s.shape.height;
+    const desired = Math.max(top + h / 2, p.y);
     const pos = this.game.placement(
       s.shape,
-      this.renderer.clampDragX(p.x, w),
-      Math.max(top + h / 2, p.y - p.fingerOffset),
+      this.renderer.clampDragX(p.x, w, desired, h),
+      desired,
       s.angle,
     );
     s.x = pos.x;
@@ -229,10 +327,35 @@ export class NativeGame {
   }
   controlAt(x, y) {
     const l = this.layout;
+    if (this.center.page) {
+      const { controls } = centerLayout(l, this.center.page);
+      const match = Object.entries(controls).find(([, area]) => contains(area, x, y));
+      return match ? `center:${match[0]}` : null;
+    }
+    if (this.skillBoard) {
+      if (contains(l.skillStart, x, y)) return 'skillStart';
+      if (contains(l.skillClose, x, y)) return 'skillClose';
+      const card = l.skillCards.findIndex((r) => contains(r, x, y));
+      return card === -1 ? null : `skillCard${card}`;
+    }
+    if (this.skillResult) {
+      if (contains(l.skillRetry, x, y)) return 'skillRetry';
+      if (contains(l.skillReturn, x, y)) return 'skillExit';
+      return null;
+    }
+    if (this.transportBoard) {
+      if (contains(l.transportStart, x, y)) return 'order:start';
+      if (contains(l.transportClose, x, y)) return 'order:close';
+      const index = l.transportCards.findIndex((area) => contains(area, x, y));
+      return index >= 0 ? `order:${index}` : null;
+    }
     if (this.dispatch) {
+      if (this.p3.flags.cosmeticsEnabled && contains(l.p3Garage, x, y)) return 'p3Garage';
+      if (this.game.placed === 0 && contains(l.skillOpen, x, y)) return 'skillOpen';
       for (const key of [
         'dispatchClose',
         'dispatchStart',
+        'dispatchOrders',
         'vehicle0',
         'vehicle1',
         'vehicle2',
@@ -241,6 +364,8 @@ export class NativeGame {
         if (contains(l[key], x, y)) return key;
       return null;
     }
+    if (this.skill && contains(l.skillExit, x, y)) return 'skillExit';
+    if (this.skill?.canRetry && contains(l.skillQuickRetry, x, y)) return 'skillRetry';
     if (this.departure.active) return contains(l.sound, x, y) ? 'sound' : null;
     if (this.result) {
       if (contains(l.restart, x, y)) return 'restart';
@@ -248,19 +373,33 @@ export class NativeGame {
       if (contains(l.share, x, y)) return 'share';
       return null;
     }
-    if (this.game.placed === 0 && contains(l.dispatchOpen, x, y)) return 'dispatchOpen';
+    if (!this.skill && this.game.placed === 0) {
+      if (this.p3.flags.liveOpsEnabled && contains(l.p3Live, x, y)) return 'p3Live';
+      if (contains(l.dispatchOpen, x, y)) return 'dispatchOpen';
+      if (contains(l.challengeOpen, x, y)) return 'center:open';
+    }
     for (const key of ['sound', 'checkout']) if (contains(l[key], x, y)) return key;
     return null;
   }
   enabled(key) {
-    if (key === 'dispatchStart')
-      return !!this.dispatch && canUseVehicle(this.career.snapshot, this.dispatch.vehicle);
+    if (key === 'skillExit' || key === 'skillRetry') return this.activePointer === null;
+    if (key === 'skillStart') {
+      const card = this.skillBoard?.cards.find((card) => card.challenge.id === this.skillBoard.id);
+      return !!card?.unlocked;
+    }
+    if (key === 'dispatchStart' || key === 'dispatchOrders')
+      return !!this.dispatch && canUseVehicle(this.career.snapshot, this.dispatch.preview ?? this.dispatch.vehicle);
     if (key === 'checkout')
-      return this.game.phase === 'ready' && this.game.placed > 0 && this.activePointer === null;
+      return !describeCheckout(this.game, this.activePointer).disabled;
     return true;
   }
   touchStart(event) {
     if (this.paused) return;
+    if (this.p3.panel.active) {
+      const p = event.changedTouches?.[0];
+      if (p && !this.panelFinger) this.panelFinger = {id:p.identifier, start:p.clientY, y:p.clientY, moved:false};
+      return;
+    }
     for (const p of event.changedTouches || []) {
       const x = p.clientX,
         y = p.clientY,
@@ -274,7 +413,10 @@ export class NativeGame {
       }
       if (
         this.dispatch ||
+        this.center.page ||
+        this.skillBoard ||
         this.result ||
+        this.skillResult ||
         this.activePointer !== null ||
         this.game.phase !== 'ready'
       )
@@ -307,9 +449,29 @@ export class NativeGame {
   }
   touchMove(event) {
     if (this.paused) return;
+    if (this.p3.panel.active) {
+      const f = this.panelFinger;
+      const p = Array.from(event.changedTouches || []).find(t => t.identifier === f?.id);
+      if (p && f) {
+        if (Math.abs(p.clientY-f.start) > 6) f.moved = true;
+        if (f.moved) {this.p3.panel.scroll(f.y-p.clientY); this.panelPaintedAt = null;}
+        f.y = p.clientY;
+      }
+      return;
+    }
     for (const p of event.changedTouches || []) this.updateDrag(p);
   }
   touchEnd(event) {
+    if (this.p3.panel.active) {
+      const f = this.panelFinger;
+      const p = Array.from(event.changedTouches || []).find(t => t.identifier === f?.id);
+      if (f && p) {
+        this.panelFinger = null;
+        this.panelPaintedAt = null;
+        if (!this.paused && !f.moved && Math.abs(p.clientY-f.start) < 7) this.p3.panel.tap(p.clientX,p.clientY);
+      }
+      return;
+    }
     if (this.paused) {
       this.cancelDrag();
       this.pressed.clear();
@@ -319,17 +481,27 @@ export class NativeGame {
       const press = this.pressed.get(p.identifier);
       this.pressed.delete(p.identifier);
       if (press && press.key === this.controlAt(p.clientX, p.clientY) && this.enabled(press.key)) {
+        if (press.key === 'p3Live' || press.key === 'p3Garage') {
+          this.cancelDrag();
+          this.panelPaintedAt = null;
+          this.p3.panel.open(press.key === 'p3Live' ? 'live' : 'mon');
+          return;
+        }
         if (press.key === 'restart') this.restart();
         if (press.key === 'newRun' || press.key === 'dispatchOpen') this.openDispatch();
         if (press.key === 'dispatchClose') this.dispatch = null;
         if (press.key === 'dispatchStart') this.startDispatch();
-        if (press.key.startsWith('vehicle'))
-          this.dispatch.vehicle = VEHICLES[Number(press.key.slice(-1))].id;
-        if (this.dispatch)
-          this.dispatchBest = readVehicleRecord(this.platform.readBest, this.dispatch);
+        if (press.key === 'dispatchOrders') this.openTransport();
+        if (press.key.startsWith('order:')) this.useTransport(press.key.slice('order:'.length));
+        if (press.key.startsWith('vehicle')) {
+          previewVehicle(this.dispatch, this.dispatchCards[Number(press.key.slice(-1))]);
+          this.refreshDispatchGoal();
+        }
         if (press.key === 'sound') this.sound.toggle();
         if (press.key === 'checkout') this.checkout();
         if (press.key === 'share') this.share();
+        if (press.key.startsWith('skill')) this.useSkillControl(press.key);
+        if (press.key.startsWith('center:')) this.useCenter(press.key.slice('center:'.length));
       }
       if (p.identifier !== this.activePointer) continue;
       this.updateDrag(p);
@@ -345,7 +517,7 @@ export class NativeGame {
       }
       if (drop) {
         const s = this.selected;
-        if (this.game.drop(s.shape.id, s.x, s.y, s.angle)) this.selected = null;
+        if (this.skill ? this.skill.release(s) : this.game.drop(s.shape.id, s.x, s.y, s.angle)) this.selected = null;
         else {
           this.selected.dragging = false;
           this.notify('这里太挤了，往上挪一点', true);
@@ -354,6 +526,7 @@ export class NativeGame {
     }
   }
   touchCancel(event) {
+    this.panelFinger = null;
     const points = event.changedTouches || [];
     if (!points.length) {
       this.cancelDrag();
@@ -367,46 +540,174 @@ export class NativeGame {
   }
   checkout() {
     if (this.game.checkout()) {
-      this.onboarding.interact();
+      if (!this.skill) this.onboarding.interact();
+      this.risk.clear();
+      this.renderer.clearWobble();
+      this.incomePulse = null;
+      this.toast = null;
       this.selected = null;
       this.cancelDrag();
-      this.notify('清点好了，就收工');
     }
   }
   openDispatch() {
-    if (this.departure.active || (this.game.placed > 0 && !this.result)) return;
+    if (this.skill || this.departure.active || (this.game.placed > 0 && !this.result)) return;
+    this.risk.clear();
     this.cancelDrag();
     this.pressed.clear();
     this.dispatch = setupOptions(this.game);
     if (this.result?.progress?.newVehicle)
       this.dispatch.vehicle = this.result.progress.newVehicle.id;
-    this.dispatchBest = readVehicleRecord(this.platform.readBest, this.dispatch);
+    this.refreshDispatch();
   }
-  startDispatch() {
-    if (!this.dispatch || !canUseVehicle(this.career.snapshot, this.dispatch.vehicle)) return;
+  openTransport() {
+    if (!this.enabled('dispatchOrders')) return;
+    this.transportBoard = {
+      index: 0,
+      orders: [{ id: null, title: '自由搬运', detail: '自己决定装法和收工时机' }, ...transportOrders(this.dispatch.vehicle)],
+    };
+  }
+  useTransport(action) {
+    if (action === 'close') this.transportBoard = null;
+    else if (action === 'start') this.startDispatch(this.transportBoard.orders[this.transportBoard.index].id);
+    else this.transportBoard.index = Number(action);
+  }
+  startDispatch(order = null) {
+    if (!this.enabled('dispatchStart')) return;
     const options = { ...this.dispatch };
     this.career.prefer(options);
-    this.restart(freshSeed(this.game.seed), options);
+    this.restart(freshSeed(this.game.seed), options, null, order);
+  }
+  openCenter() {
+    if (this.skill || this.game.placed || this.departure.active) return;
+    this.risk.clear();
+    this.cancelDrag();
+    this.pressed.clear();
+    this.dispatch = null;
+    this.transportBoard = null;
+    this.center.page = this.center.invitation?.page ?? 'home';
+  }
+  startChallenge(challenge) {
+    if (!this.skill) {
+      if (this.game.placed) return;
+      this.freeRun = {
+        seed: this.game.seed, options: setupOptions(this.game), selected: this.selected,
+        order: this.game.transportOrder?.id ?? null,
+      };
+    }
+    this.restart(this.game.seed, this.freeRun.options, challenge);
+  }
+  useCenter(action) {
+    const center = this.center;
+    if (action === 'open') this.openCenter();
+    else if (action === 'close') {
+      if (center.page === 'invalid' || center.page === 'invite') center.invitation = null;
+      center.page = null;
+    } else if (action === 'training') {
+      center.page = null;
+      this.skillBoard = { id: SKILLS[0].id, cards: skillCards(this.career.snapshot, this.skillRecords.get) };
+    } else if (action === 'daily') this.startChallenge(dailyOrder());
+    else if (action === 'friend') {
+      if (center.invitation?.page === 'invite') center.page = 'invite';
+      else this.startChallenge(friendOrder());
+    } else if (action === 'accept') {
+      const order = center.invitation.order;
+      if (!currentFriendSeed(order.seed)) {
+        center.invitation = EXPIRED_INVITATION;
+        center.page = 'invalid';
+        return;
+      }
+      center.invitation = null;
+      this.startChallenge(order);
+    } else if (action === 'retry') this.restart();
+    else if (action === 'leave') this.leaveSkill();
+    else if (action === 'historyDaily' || action === 'historyFriend')
+      center.historyTab = action === 'historyDaily' ? 'daily' : 'friend';
+    else if (action === 'send') {
+      try {
+        this.wx.shareAppMessage(this.challengePayload());
+      } catch {
+        center.shareError = '暂时无法转发，请稍后再试';
+      }
+    } else {
+      center.page = action;
+      center.shareError = null;
+    }
+  }
+  leaveSkill() {
+    if (!this.skill || !this.freeRun) return;
+    const previous = this.freeRun;
+    this.restart(previous.seed, previous.options, null, previous.order);
+    this.freeRun = null;
+    this.selected = previous.selected;
+    this.center.page = 'home';
+  }
+  useSkillControl(key) {
+    if (key === 'skillOpen' && this.dispatch) {
+      this.openCenter();
+    } else if (key === 'skillClose') {
+      this.skillBoard = null;
+      this.center.page = 'home';
+    } else if (key.startsWith('skillCard') && this.skillBoard) {
+      this.skillBoard.id = SKILLS[Number(key.slice(-1))].id;
+    } else if (key === 'skillStart' && this.enabled(key) && !this.skill && this.game.placed === 0) {
+      this.startChallenge(this.skillBoard.id);
+    } else if (key === 'skillExit') {
+      this.leaveSkill();
+    } else if (key === 'skillRetry' && (this.skillResult || this.skill?.canRetry)) {
+      this.restart();
+    }
+  }
+  finishSkill() {
+    if (this.skillResult) return;
+    const result = this.skill.finish();
+    if (!result) return;
+    this.p3.settle(this.runId, this.skill, result);
+    this.skillResult = this.skill.order
+      ? { ...result, ...this.haulingRecords.finish(this.skill.order, result) }
+      : { ...result, saved: !result.completed || this.skillRecords.complete(this.skill.config, result.score) };
+    if (this.skill.order) {
+      this.center.page = 'result';
+      this.prepareChallengeShare();
+    }
+    this.incomePulse = null;
+    this.cancelDrag();
+    this.selected = null;
+    this.risk.clear();
+    this.toast = null;
+    this.pressed.clear();
+    if (this.skillResult.newBest) this.sound.play('record');
+    else if (this.skill.order || result.completed) this.sound.play('finished');
   }
   finish() {
+    if (this.skill) {
+      this.finishSkill();
+      return;
+    }
     if (this.result || this.game.phase !== 'finished') return;
-    const score = this.game.score,
-      newBest = score > this.best;
-    this.best = Math.max(this.best, score);
-    this.platform.saveBest(this.best, recordKey(setupOptions(this.game)));
+    const freight = summarizeFreight(this.game);
+    const { score } = freight;
+    const progress = this.career.credit(this.runId, score);
+    const mastery = this.records.finish(this.game.vehicle.id, score);
+    const stars = garageStars(vehicleCards(progress.after, this.records.best));
+    this.best = mastery.best;
     this.result = {
-      progress: this.career.credit(this.runId, score),
+      progress,
+      mastery,
+      growth: receiptGoal(progress, mastery, stars),
       progressAge: 0,
       routeLabel: `${this.game.scene.name} · ${this.game.vehicle.name}`,
-      score,
-      newBest,
+      order: orderReceipt(transportProgress(this.game, Matter), this.orderRecords),
+      liveObjective: this.p3.live.challengeResult(this.p3.challenge, this.game),
+      ...freight,
+      newBest: mastery.best > mastery.previousBest,
       previousBest: this.recordTarget,
       reason: this.game.finishReason,
       delivered: this.game.cargo.length,
       placed: this.game.placed,
-      lost: this.game.lost,
-      lossValue: this.game.parcels.filter((p) => p.lost).reduce((sum, p) => sum + p.shape.value, 0),
     };
+    this.p3.settle(this.runId, null, null, this.result.order?.completed);
+    this.risk.clear();
+    this.incomePulse = null;
     this.toast = null;
     this.pressed.clear();
     if (
@@ -442,17 +743,56 @@ export class NativeGame {
       this.notify('暂时无法转发，请稍后再试', true);
     }
   }
-  restart(seed = this.game.seed, options = setupOptions(this.game)) {
+  prepareChallengeShare() {
+    const snapshot = this.skillResult;
+    try {
+      this.challengeShareCanvas = drawChallengeShareCard(this.platform.createCanvas(), this.skill.order, snapshot);
+      this.challengeShareCanvas.toTempFilePath({
+        destWidth: 500, destHeight: 400, fileType: 'png',
+        success: ({ tempFilePath }) => {
+          if (this.skillResult === snapshot) this.shareImage = tempFilePath;
+        },
+        fail: () => {},
+      });
+    } catch {
+      // The query and title can still be shared with the platform's default image.
+    }
+  }
+  challengePayload() {
+    const order = this.skill.order;
+    const copy = shareCopy(order, this.skillResult);
+    return {
+      title: `${copy.title} · ${copy.amount} · ${copy.details}`,
+      query: challengeQuery(order, this.skillResult),
+      ...(this.shareImage ? { imageUrl: this.shareImage } : {}),
+    };
+  }
+  restart(
+    seed = this.game.seed, options = setupOptions(this.game), challenge = this.skill?.order ?? this.skill?.config.id,
+    order = this.game.transportOrder?.id, liveToken = arguments.length === 0 ? this.p3.challenge : null,
+  ) {
+    const next = typeof challenge === 'object' && challenge
+      ? startHaul(Matter, challenge)
+      : challenge ? startSkill(Matter, challenge, this.career.snapshot) : null;
+    if (challenge && !next) return;
     options = availableSetup(this.career.snapshot, options);
-    this.career.flush();
+    if (!challenge && !this.skill) this.career.flush();
     this.cancelDrag();
     this.pressed.clear();
     this.sound.unlock();
     this.game.destroy();
-    const sameRecord = recordKey(options) === recordKey(setupOptions(this.game));
-    this.game = createGame(Matter, seed, options);
+    this.p3.begin(liveToken);
+    this.skill = next;
+    this.game = this.skill?.game ?? createLoadingGame(Matter, seed, options, order);
+    this.orderStatus = transportProgress(this.game, Matter);
+    this.transportBoard = null;
+    this.skillBoard = null;
+    this.skillResult = null;
+    this.center.page = null;
+    this.center.shareError = null;
+    this.challengeShareCanvas = null;
     this.runId = newRunId();
-    if (!sameRecord) this.best = readVehicleRecord(this.platform.readBest, options);
+    this.best = this.records.best(this.game.vehicle.id);
     this.dispatch = null;
     this.recordTarget = this.best;
     this.recordCelebrated = false;
@@ -460,6 +800,7 @@ export class NativeGame {
     this.result = null;
     this.departure.reset();
     this.incomePulse = null;
+    this.risk.reset();
     this.shareImage = null;
     this.toast = null;
     this.onboarding.restart();
@@ -469,57 +810,79 @@ export class NativeGame {
     this.offerArrival = this.time;
   }
   step(dt) {
-    if (this.dispatch) return;
+    if (this.p3.panel.active || this.dispatch || this.center.page || this.skillBoard) return;
     this.time += dt;
     this.onboarding.advance(dt);
+    this.risk.advance(dt);
     if (this.departure.advance(dt)) this.sound.play('finished');
     if (this.result && !this.departure.active) this.result.progressAge += dt;
     this.accumulator += dt * 1000;
     const step = 1000 / 60;
+    const previousScore = this.game.score;
     while (this.accumulator >= step) {
       this.game.step(step);
       this.accumulator -= step;
     }
-    for (const e of this.game.drainEvents()) {
-      const guided = this.onboarding.settle(e, this.game);
-      if (!guided) this.renderer.effect(e);
-      if (e.type === 'drop') this.sound.play('drop');
+    const events = this.game.drainEvents();
+    if (this.game.transportOrder && events.some(({ type }) => type === 'stable' || type === 'lost'))
+      this.orderStatus = transportProgress(this.game, Matter);
+    for (const e of events) {
+      let points = this.skill?.observe?.(e);
+      const latest = this.game.parcels.at(-1);
+      if (!this.skill && e.type === 'stable' && e.bridge && latest?.shape.id === 'long')
+        points = bridgeContactPoints(this.game, latest);
+      if (points?.length) this.renderer.effect({ type: 'skill-bridge', points });
+      const guided = !this.skill && this.onboarding.settle(e, this.game);
+      if (!this.risk.observe(e, guided)) continue;
+      if (e.type !== 'wobble' || this.risk.notice?.kind === 'wobble') this.renderer.effect(e);
+      if (guided || this.risk.notice) this.toast = null;
+      if (e.type === 'drop') {
+        this.incomePulse = null;
+        this.sound.play('drop');
+      }
       if (e.type === 'wobble') this.sound.play('wobble', e.strength, e.heavy);
       if (e.type === 'impact') {
         this.sound.play('impact', e.speed, e.heavy);
         if (e.speed > 4) this.platform.vibrate(e.heavy);
       }
       if (e.type === 'stable') {
-        if (guided) this.toast = null;
         this.offerArrival = this.time;
         if (e.earned > 0) {
-          this.incomePulse = { started: this.time };
+          if (this.game.score > previousScore && this.game.phase !== 'finished')
+            this.incomePulse = { started: this.time };
           this.sound.play(e.closeCall ? 'rescue' : 'stable');
           this.sound.play('cash');
           if (e.closeCall) this.platform.vibrate(false);
         }
-        if (!this.recordCelebrated && recordProgress(this.game.score, this.recordTarget).exceeded) {
+        if (!this.skill && !this.recordCelebrated && recordProgress(this.game.score, this.recordTarget).exceeded) {
           this.recordCelebrated = true;
-          if (!guided) this.notify('超纪录了！收工就能保住');
           this.sound.play('record');
         }
       }
       if (e.type === 'lost') {
+        this.incomePulse = null;
         this.sound.play('lost');
-        this.notify(`掉了一件，损失 ¥${e.parcel.shape.value}`, true);
         this.selected = null;
         this.cancelDrag();
       }
       if (e.type === 'finished') this.finish();
     }
+    this.skill?.autoCheckout();
   }
   frame(now) {
     const dt = this.lastTime ? Math.min((now - this.lastTime) / 1000, 0.065) : 0;
     this.lastTime = now;
+    if (this.p3.panel.active && !this.paused) {
+      if (this.panelPaintedAt == null || now - this.panelPaintedAt >= 1000) {
+        this.view.render(this, this.time, null);
+        this.panelPaintedAt = now;
+      }
+      return;
+    }
     if (!this.paused) this.step(dt);
     if (!this.hidden) {
       const hint = this.onboardingHint;
-      this.renderer.render(this.paused ? 0 : dt, this.time, this.departure.progress, hint);
+      this.renderer.render(this.paused ? 0 : dt, this.time, this.departure.progress, hint, this.riskNotice);
       this.view.render(this, this.time, hint);
     }
   }
@@ -542,19 +905,21 @@ export async function startNativeGame(wx, schedule = requestAnimationFrame) {
     '#fff4cf',
     'center',
   );
-  let app,
-    hidden = false;
+  let app, foregroundQuery;
+  let hidden = false;
   wx.onHide(() => {
     hidden = true;
     app?.suspend();
   });
   wx.onShow((options) => {
     hidden = false;
-    app?.resume(options);
+    if (app) app.resume(options);
+    else if (options?.query?.challengeMode !== undefined || options?.query?.from === 'result')
+      foregroundQuery = options.query;
   });
   try {
     const art = await loadNativeArt(platform);
-    app = new NativeGame(platform, art);
+    app = new NativeGame(platform, art, undefined, foregroundQuery);
     if (hidden) app.suspend();
     const loop = (now) => {
       app.frame(now);

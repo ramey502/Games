@@ -51,7 +51,10 @@ export function createPlatform(wx) {
     saveBest(value, key = 'one-more-best') {
       try {
         wx.setStorageSync(key, value);
-      } catch {}
+        return true;
+      } catch {
+        return false;
+      }
     },
     // Progression handles failures and retrying a single atomic ledger write itself.
     careerStorage: {

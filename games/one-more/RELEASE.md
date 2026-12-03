@@ -2,24 +2,26 @@
 
 ## 展示信息草稿
 
-名称：超载危机
+**名称**　超载危机
 
-简介：小车有限，装法无限。旋转、摆放、稳住货物，收工赚运费，解锁更能装的新车！
+**简介**　从货架挑货，旋转摆放，稳住货堆。收工赚运费，解锁新车，挑战每辆车的成绩星。
 
-图标：`assets/brand/icon-overload-512.png`（另备 1024 版本）
+**图标**　[512 像素版](assets/brand/icon-overload-512.png) · [1024 像素版](assets/brand/icon-overload-1024.png)
 
-标题：`assets/brand/logo-overload.png`
+**标题**　[透明 Logo](assets/brand/logo-overload.png)
 
-## 微信试玩工程
+## 微信真机验收
 
-导入目录：`games/one-more`，配置入口为 `build/wechatgame/`。
+按 [README 的微信构建说明](README.md#微信小游戏)生成构建包。在开发者工具中编译并预览，用有预览权限的微信账号扫码。
 
-AppID：`wx6eb6655946c6e8c4`。原 Knockdown 源工程独立保留；复用 AppID 表示同一线上应用身份。
+也可使用 macOS 微信开发者工具的命令行预览。先登录工具、启用「设置 → 安全设置 → 服务端口」，再从 `games/one-more` 执行以下命令。
 
-运行 `npm run build:wechat` 后在开发者工具重新编译、预览。手机重点检查：首次触摸与旋转、长货堆完整取景、¥300 / ¥1,200 解锁、收工后累计、退出重进、好友卡片实际展示。
+```sh
+/Applications/wechatwebdevtools.app/Contents/MacOS/cli preview --project "$PWD/build/wechatgame" --qr-format image --qr-output /tmp/one-more-preview.png
+```
 
-## 尚需后台完成
+验收覆盖首次引导、候选区触摸、空白轻点旋转、高货堆取景、切换前后台、掉落扣费和收据、车辆解锁及成绩星、退出重进后读取进度，以及好友打开分享卡片。浏览器模拟记录供开发复核，微信真机和好友实际接收仍待验收。
 
-《超载危机》的名称可用性以微信后台为准；本地尚未修改后台登记名称及头像。展示截图应从最终真机版本采集，不能以概念图冒充实机。按后台当前实际要求补齐发布资料并提审；本次不上传正式版本或发布。
+## 提审准备
 
-当前收入与车辆记录保存在本机，尚无跨设备同步。
+在微信后台确认《超载危机》的名称可用性，登记名称及头像。从最终真机版本采集展示截图，按后台要求补齐发布资料。

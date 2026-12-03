@@ -245,7 +245,7 @@ const basic = ['square', 'flat', 'long'].map((id) => byId.get(id));
 const size = ['tall', 'small', 'foam'].map((id) => byId.get(id));
 const weight = ['heavy', 'toolbox', 'ballast'].map((id) => byId.get(id));
 // Difficulty belongs to the selected vehicle for the complete run, including retries.
-// Later authored irregular freight stays available to physics/art without entering these tiers.
+// These tiers also preserve the original sequence for daily and friend challenges.
 export const FREIGHT_TIERS = [
   { level: 1, pool: basic, safer: basic, special: [] },
   { level: 2, pool: [...basic, ...size], safer: basic, special: size },
@@ -278,6 +278,11 @@ export const freightRole = (shape) =>
     heavy: 'dense',
     toolbox: 'dense',
     ballast: 'offset',
+    stool: 'open-support',
+    pot: 'tapered',
+    basket: 'bulky-light',
+    fridge: 'upright',
+    gramophone: 'irregular',
   })[shape.id] || shape.id;
 
 export function localPolygons(shape) {

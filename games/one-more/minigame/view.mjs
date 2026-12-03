@@ -1,13 +1,20 @@
+import { renderChallengeCenter } from './challenge-view.mjs';
 import { arrival } from '../src/interaction.mjs';
 import { drawChoiceInRect, drawParcel, drawVehicle, vehiclePreview } from '../src/art.mjs';
 import { parcelPose } from '../src/shapes.mjs';
 import { DECK_Y } from '../src/physics.mjs';
 import { recordProgress } from '../src/challenge.mjs';
 import { roundBox, text, contain, sliced, button } from './draw.mjs';
-import { VEHICLES } from '../src/routes.mjs';
-import { careerGoal, canUseVehicle } from '../src/career.mjs';
+import { careerGoal } from '../src/career.mjs';
 import { drawCheckoutCue } from '../src/onboarding-art.mjs';
 import { describeFreight } from '../src/freight-presentation.mjs';
+import { describeCheckout, lossDetails, recordDetail } from '../src/risk-presentation.mjs';
+import { masteryCaption, shortMasteryTarget, vehicleMastery } from '../src/vehicle-mastery.mjs';
+import { drawMasteryStars } from '../src/vehicle-stars.mjs';
+import { drawSkillIllustration } from '../src/skill-art.mjs';
+import { loadingProfile } from '../src/loading-freight.mjs';
+
+import { resolveYard } from '../src/cosmetic-art.mjs';
 
 export function createView(platform, art) {
   const ctx = platform.screen.getContext('2d');
@@ -43,12 +50,16 @@ export function createView(platform, art) {
     cachedOffers = displayedOffers;
     choices = displayedOffers.map((shape, i) => {
       const r = l.choices[i],
-        canvas = platform.createCanvas();
-      canvas.width = Math.round(r.width * 2);
-      canvas.height = Math.round(l.choiceCanvasHeight * 2);
+        canvas = choices[i]?.canvas ?? platform.createCanvas();
+      const width = Math.round(r.width * 2), height = Math.round(l.choiceCanvasHeight * 2);
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
       const c = canvas.getContext('2d');
+      c.clearRect(0, 0, width, height);
+      c.save();
       c.scale(2, 2);
       const bounds = drawChoiceInRect(c, shape, r.width, l.choiceCanvasHeight);
+      c.restore();
       return { canvas, bounds, shape, freight: describeFreight(shape) };
     });
   }
@@ -76,7 +87,9 @@ export function createView(platform, art) {
     const traitWidth = r.width - 48;
     price(freight.value, r.x + 22, midY, small);
     roundBox(ctx, r.x + 48, midY - 11, traitWidth, 22, 5, '#fff3d4', '#ab754b', 1);
-    text(ctx, freight.label, r.x + 48 + traitWidth / 2, midY, small ? 12 : 13, '#553028', 'center');
+    const center = r.x + 48 + traitWidth / 2;
+    text(ctx, freight.name, center, midY - 5, small ? 10 : 11, '#553028', 'center', false, traitWidth - 5);
+    text(ctx, freight.label, center, midY + 6, 10, '#795636', 'center', false, traitWidth - 5);
   }
   function soundIcon(r, on, pressed) {
     ctx.save();
@@ -133,9 +146,9 @@ export function createView(platform, art) {
     roundBox(ctx, r.x + 5, r.y + 5, r.width - 10, r.height - 10, 19, null, '#fff9e3', 3);
     contain(ctx, art.coin, { x: r.right - 90, y: r.y - 33, width: 72, height: 72 });
     const y = (n) => r.y + n * s;
-    text(ctx, g.routeLabel || '搬运站 · 今日战绩', rx, y(38), 10, '#96704e');
+    text(ctx, g.routeLabel || '搬运站 · 今日战绩', rx, y(30), 10, '#96704e');
     ctx.save();
-    ctx.translate(rx, y(76));
+    ctx.translate(rx, y(63));
     ctx.rotate(-0.105);
     roundBox(ctx, 0, -12, 76, 24, 4, null, '#db6b39');
     text(
@@ -152,7 +165,7 @@ export function createView(platform, art) {
       ctx,
       g.reason === 'loss' ? '这车先到这里' : '今天就到这儿',
       rx,
-      y(121),
+      y(103),
       l.short ? 23 : 26,
       '#4b2025',
     );
@@ -162,59 +175,64 @@ export function createView(platform, art) {
         ? `掉了 ${g.lost} 件，留下的货照样结算。`
         : '知道什么时候收工，也是本事。',
       rx,
-      y(154),
+      y(136),
       10.5,
       '#906748',
     );
     ctx.strokeStyle = '#d9b785';
     ctx.lineWidth = 2;
     ctx.setLineDash([4, 3]);
-    for (const yy of [184, 251]) {
+    for (const yy of [156, 213]) {
       ctx.beginPath();
       ctx.moveTo(rx, y(yy));
       ctx.lineTo(rr, y(yy));
       ctx.stroke();
     }
     ctx.setLineDash([]);
-    text(ctx, '本车实收', rx, y(218), 12, '#4b2025');
-    text(ctx, `¥${g.score}`, rr, y(218), 41, '#c14d24', 'right', false, rr - rx - 70);
+    text(ctx, '本车实收', rx, y(185), 12, '#4b2025');
+    text(ctx, `¥${g.score}`, rr, y(185), 41, '#c14d24', 'right', false, rr - rx - 70);
     const lines = [
-      ['送达箱子', `${g.delivered} 件 / 已尝试 ${g.placed} 件`],
-      ['掉落损失', `${g.lost} 件 · ¥${g.lossValue}`],
-      [
-        '累计运费',
-        `¥${Math.round(g.progress.before.total + (g.progress.after.total - g.progress.before.total) * (1 - Math.pow(1 - Math.min(1, g.progressAge / 0.7), 3)))}`,
-      ],
+      ['送达货物', `${g.delivered} 件 / 已尝试 ${g.placed} 件`],
+      [`掉落 ${g.lost} 件`, lossDetails(g)],
+      ['累计运费', `¥${g.progress.after.total}`],
     ];
     lines.forEach(([a, b], i) => {
-      text(ctx, a, rx, y(278 + i * 26), 11, '#997148');
-      text(ctx, b, rr, y(278 + i * 26), 11, '#63402f', 'right');
+      text(ctx, a, rx, y(230 + i * 23), 11, '#997148');
+      text(ctx, b, rr, y(230 + i * 23), 11, '#63402f', 'right', false, rr - rx - 55);
     });
-    const goal = careerGoal(g.progress.after);
-    const earned = g.progress.newVehicle;
+    const objective = g.order ?? g.liveObjective;
+    if (objective)
+      text(ctx, objective.text, rr, y(63), 11, objective.completed ? '#306348' : '#805239',
+        'right', false, rr - rx - 83);
+    const { growth, mastery } = g;
+    const unlocked = !!g.progress.newVehicle;
+    const growthY = l.restart.y - 67;
+    const starY = growthY + (unlocked ? 18 : 0);
+    const caption = masteryCaption(mastery);
+    ctx.font = 'bold 12px sans-serif';
+    const captionW = Math.min(rr - rx - 78, ctx.measureText(caption).width);
+    const starLeft = l.width / 2 - (70 + captionW) / 2;
+    const pulse = mastery.newStars > 0 && g.progressAge < 0.36
+      ? 1 + 0.12 * Math.sin(Math.PI * g.progressAge / 0.36) : 1;
+    drawMasteryStars(ctx, starLeft + 32, starY, 21, mastery.stars, pulse);
+    text(ctx, caption, starLeft + 70, starY, 12, '#573528', 'left', false, captionW);
     text(
       ctx,
-      earned
-        ? `新车到手 · ${earned.name}`
-        : goal.vehicle
-          ? `还差 ¥${goal.remaining} 解锁${goal.vehicle.name}`
-          : `车库 ${VEHICLES.length} / ${VEHICLES.length} · 全部已解锁`,
+      app.career.saved ? growth.title : growth.pendingTitle || growth.title,
       l.width / 2,
-      l.restart.y - 34,
-      10.5,
-      earned ? '#ab651b' : '#956b44',
+      growthY + (unlocked ? 0 : 19),
+      12,
+      unlocked ? '#8e4d16' : '#6b3d25',
       'center',
       false,
       rr - rx,
     );
-    // Keep a just-completed milestone as the receipt target; the garage shows the next one.
-    const milestone = earned || goal.vehicle;
-    const before = milestone ? Math.min(1, g.progress.before.total / milestone.unlockAt) : 1;
-    const after = milestone ? Math.min(1, g.progress.after.total / milestone.unlockAt) : 1;
-    const ratio =
-      before + (after - before) * (1 - Math.pow(1 - Math.min(1, g.progressAge / 0.7), 3));
-    meter(rx, l.restart.y - 22, rr - rx, ratio);
-    if (!app.career.saved)
+    text(ctx, growth.detail, l.width / 2, growthY + 36, 11, '#70472d', 'center', false, rr - rx);
+    if (growth.ratio !== null) {
+      const t = 1 - Math.pow(1 - Math.min(1, g.progressAge / 0.7), 3);
+      meter(rx, l.restart.y - 22, rr - rx, growth.before + (growth.ratio - growth.before) * t);
+    }
+    if (!app.career.saved || !mastery.saved)
       text(ctx, '进度暂存本次游戏', l.width / 2, l.restart.y - 8, 8, '#b54b27', 'center');
     button(ctx, art.primary, l.restart, '这车重试', app.isPressed('restart'), false);
     button(
@@ -237,9 +255,14 @@ export function createView(platform, art) {
     roundBox(ctx, p.x, p.y, p.width, p.height, 22, '#fff0c7', '#65302c', 3);
     text(ctx, '我的车库', p.x + 20, p.y + 30, 21, '#54242c');
     text(ctx, '×', l.dispatchClose.x + 18, l.dispatchClose.y + 18, 26, '#8e5539', 'center');
-    VEHICLES.forEach((vehicle, i) => {
+    if (app.p3.flags.cosmeticsEnabled)
+      button(ctx, art.plaque, l.p3Garage, '外观', app.isPressed('p3Garage'), false, false);
+    if (app.game.placed === 0)
+      button(ctx, art.plaque, l.skillOpen, '搬运挑战', app.isPressed('skillOpen'), false, false);
+    app.dispatchCards.forEach((vehicle, i) => {
       const r = l['vehicle' + i],
-        chosen = app.dispatch.vehicle === vehicle.id;
+        chosen = vehicle.unlocked && app.dispatch.vehicle === vehicle.id,
+        inspecting = !vehicle.unlocked && app.dispatch.preview === vehicle.id;
       roundBox(
         ctx,
         r.x,
@@ -247,70 +270,77 @@ export function createView(platform, art) {
         r.width,
         r.height,
         12,
-        chosen ? '#ffdda0' : '#fff8de',
-        chosen ? '#e3911d' : '#bf9863',
-        chosen ? 3 : 1.5,
+        chosen ? '#ffdda0' : inspecting ? '#fff0c3' : '#fff8de',
+        chosen ? '#e3911d' : inspecting ? '#996334' : '#bf9863',
+        chosen || inspecting ? 3 : 1.5,
       );
       ctx.save();
       const preview = vehiclePreview(vehicle);
-      const scale = Math.min((r.width - 18) / preview.width, (r.height - 80) / preview.height);
-      ctx.translate(r.x + r.width / 2, r.y + 8 + (r.height - 80) * 0.67);
+      const imageH = r.height - 77;
+      const scale = Math.min((r.width - 18) / preview.width, imageH / preview.height);
+      ctx.translate(r.x + r.width / 2, r.y + 4 + imageH * 0.6);
       ctx.scale(scale, scale);
       ctx.translate(-preview.center, -DECK_Y);
       drawVehicle(ctx, vehicle);
       ctx.restore();
       const center = r.x + r.width / 2;
-      text(ctx, vehicle.name, center, r.bottom - 58, 12, '#54242c', 'center', false, r.width - 12);
+      text(ctx, vehicle.name, center, r.bottom - 66, 12, '#54242c', 'center', false, r.width - 12);
       text(
         ctx,
-        vehicle.subtitle,
+        loadingProfile(vehicle).style,
         center,
-        r.bottom - 39,
-        9,
-        '#97633c',
+        r.bottom - 49,
+        12,
+        '#70472d',
         'center',
         false,
         r.width - 12,
       );
-      const unlocked = canUseVehicle(app.career.snapshot, vehicle.id);
+      const { unlocked, mastery } = vehicle;
+      if (unlocked) drawMasteryStars(ctx, center, r.bottom - 30, 16, mastery.stars);
       text(
         ctx,
-        unlocked ? '已拥有' : `累计 ¥${vehicle.unlockAt} 解锁`,
+        unlocked ? (mastery.best ? `最佳 ¥${mastery.best}` : '纪录待创造') : `累计 ¥${vehicle.unlockAt} 解锁`,
         center,
-        r.bottom - 20,
-        10,
-        unlocked ? '#478369' : '#b07830',
+        r.bottom - (unlocked ? 13 : 23),
+        12,
+        unlocked ? '#5f3829' : '#8d5628',
         'center',
         false,
         r.width - 12,
       );
-      if (chosen) text(ctx, '✓', r.right - 14, r.y + 17, 18, '#b46c15', 'center');
+      if (unlocked && app.game.vehicle.id === vehicle.id) text(ctx, '✓', r.right - 14, r.y + 17, 18, '#b46c15', 'center');
+      if (inspecting) text(ctx, '预览中', r.right - 9, r.y + 12, 10, '#805037', 'right');
     });
-    const goal = careerGoal(app.career.snapshot);
+    button(ctx, art.plaque, l.dispatchOrders, '运输订单', app.isPressed('dispatchOrders'),
+      !app.enabled('dispatchOrders'), false);
+    const goal = app.dispatchGoal;
+    const goalY = l.dispatchStart.y - (goal.selected ? 65 : 55);
     text(
       ctx,
-      goal.vehicle
-        ? `还差 ¥${goal.remaining} · 解锁${goal.vehicle.name}`
-        : `累计 ¥${app.career.snapshot.total} · 车库 ${VEHICLES.length} / ${VEHICLES.length}`,
+      goal.title,
       l.width / 2,
-      l.dispatchStart.y - 38,
-      10,
-      '#986d40',
+      goalY,
+      13,
+      '#573528',
       'center',
       false,
       p.width - 36,
     );
-    meter(p.x + 18, l.dispatchStart.y - 29, p.width - 36, goal.ratio);
-    const best = app.dispatchBest;
+    if (goal.ratio !== null) meter(p.x + 18, goalY + 12, p.width - 36, goal.ratio);
     text(
       ctx,
-      `累计 ¥${app.career.snapshot.total} · ${best ? `本车纪录 ¥${best}` : '本车纪录待创造'}`,
+      goal.detail,
       l.width / 2,
-      l.dispatchStart.y - 15,
-      10,
-      '#986d40',
+      goalY + (goal.ratio === null ? 21 : 29),
+      12,
+      '#70472d',
       'center',
+      false,
+      p.width - 28,
     );
+    if (goal.selected)
+      text(ctx, goal.selected, l.width / 2, goalY + 47, 12, '#573528', 'center', false, p.width - 28);
     button(
       ctx,
       art.primary,
@@ -320,12 +350,119 @@ export function createView(platform, art) {
       !app.enabled('dispatchStart'),
     );
   }
+  function renderTransport(app) {
+    const l = app.layout;
+    const p = l.transportPanel;
+    const vehicle = app.dispatchCards.find(({ id }) => id === app.dispatch.vehicle);
+    ctx.fillStyle = 'rgba(35,44,83,.67)';
+    ctx.fillRect(0, 0, l.width, l.height);
+    roundBox(ctx, p.x, p.y + 5, p.width, p.height, 21, '#ad784f');
+    roundBox(ctx, p.x, p.y, p.width, p.height, 21, '#fff1cd', '#673825', 3);
+    text(ctx, '运输订单', l.width / 2, p.y + 24, 22, '#573528', 'center');
+    text(ctx, `${vehicle.name} · ${loadingProfile(vehicle).intro}`, l.width / 2, p.y + 46, 11,
+      '#805337', 'center', false, p.width - 28);
+    for (const [index, order] of app.transportBoard.orders.entries()) {
+      const r = l.transportCards[index];
+      const chosen = index === app.transportBoard.index;
+      roundBox(ctx, r.x, r.y, r.width, r.height, 9, chosen ? '#ffe5a7' : '#fff8dd',
+        chosen ? '#d3912f' : '#c49d6d', chosen ? 2.5 : 1);
+      text(ctx, order.title, r.x + 11, r.y + r.height * 0.31, 15, '#633724');
+      text(ctx, order.detail, r.x + 11, r.y + r.height * 0.73, 11, '#795336', 'left', false, r.width - 24);
+      const count = app.orderRecords.get(order.id);
+      if (count) text(ctx, `✓ 已完成 ${count} 次`, r.right - 9, r.y + 14, 10, '#306348', 'right');
+    }
+    button(ctx, art.primary, l.transportStart, app.transportBoard.index ? '接单开工' : '自由开工',
+      app.isPressed('order:start'), false);
+    button(ctx, art.plaque, l.transportClose, '返回车库', app.isPressed('order:close'), false, false);
+  }
+  function renderOrderHud(app) {
+    const { order, count, completed, detail } = app.orderStatus;
+    const { stage } = app.layout;
+    const y = stage.y + (app.game.placed === 0 ? 49 : 3);
+    roundBox(ctx, stage.x + 4, y, 156, 40, 10, completed ? '#e4efcb' : '#fff0c9', '#936242', 1.5);
+    text(ctx, `${order.title} · ${count}/${order.count}`, stage.x + 12, y + 12, 12, '#593326');
+    text(ctx, completed ? '目标达成 · 收工确认' : detail, stage.x + 12, y + 28, 10,
+      completed ? '#33634b' : '#6f452e', 'left', false, 142);
+  }
+  function renderSkillHud(app) {
+    const l = app.layout;
+    const { config, progress, detail, canRetry } = app.skill;
+    const y = l.stage.y + 2;
+    roundBox(ctx, l.stage.x + 2, y, l.stage.width - 4, 49, 10, '#fff2cb', '#673825', 1.5);
+    text(ctx, `${config.title} · ${progress}/${config.count}`, l.stage.x + 12, y + 15, 13, '#573528');
+    text(ctx, detail || config.objective, l.stage.x + 12, y + 33, 11, '#573528', 'left', false,
+      l.stage.width - (canRetry ? 118 : 70));
+    button(ctx, art.plaque, l.skillExit, '返回', app.isPressed('skillExit'), false, false);
+    if (canRetry)
+      button(ctx, art.plaque, l.skillQuickRetry, '重试', app.isPressed('skillRetry'), false, false);
+  }
+  function renderSkillBoard(app) {
+    const l = app.layout;
+    const board = l.skillPanel;
+    ctx.fillStyle = 'rgba(27,39,71,.59)';
+    ctx.fillRect(0, 0, l.width, l.height);
+    roundBox(ctx, board.x, board.y + 5, board.width, board.height, 21, '#b77c4a');
+    roundBox(ctx, board.x, board.y, board.width, board.height, 21, '#fff1cd', '#673825', 3);
+    text(ctx, '技巧训练场', l.width / 2, board.y + 24, 24, '#573528', 'center');
+    text(ctx, '选择要练习的装载技巧', l.width / 2, board.y + 49, 13, '#815338', 'center');
+    for (const [i, card] of app.skillBoard.cards.entries()) {
+      const { challenge, vehicle, unlocked, record } = card;
+      const r = l.skillCards[i];
+      const selected = challenge.id === app.skillBoard.id;
+      roundBox(ctx, r.x, r.y, r.width, r.height, 12, selected ? '#ffe5b3' : '#fff8de', selected ? '#d18c2e' : '#c6a279', 2);
+      const image = { x: r.x + 6, y: r.y + 6, width: 82, height: r.height - 12 };
+      roundBox(ctx, image.x, image.y, image.width, image.height, 8, '#fae0ac', '#dab482', 1);
+      drawSkillIllustration(ctx, image, card);
+      const x = r.x + 97, maxWidth = r.right - x - 7;
+      text(ctx, challenge.title, x, r.y + 17, 15, '#573528');
+      text(ctx, challenge.summary, x, r.y + 36, 11, '#573528', 'left', false, maxWidth);
+      text(ctx, vehicle.name, x, r.y + 52, 11, '#73492d');
+      const status = !unlocked ? `累计 ¥${vehicle.unlockAt} 解锁`
+        : record ? `已完成 ${record.count} 次 · 最佳 ¥${record.best}` : '待挑战';
+      if (unlocked && record) {
+        ctx.font = 'bold 11px sans-serif';
+        const badgeWidth = Math.min(maxWidth, ctx.measureText(status).width + 10);
+        roundBox(ctx, x, r.y + 60, badgeWidth, 16, 7, '#e6efda', '#83aa86', 1);
+        text(ctx, status, x + 5, r.y + 68, 11, '#365d41', 'left', false, badgeWidth - 10);
+      } else text(ctx, status, x, r.y + 68, 11, '#73492d', 'left', false, maxWidth);
+    }
+    const ready = app.enabled('skillStart');
+    button(ctx, art.primary, l.skillStart, ready ? '开始挑战' : '车辆尚未解锁', app.isPressed('skillStart'), !ready);
+    button(ctx, art.plaque, l.skillClose, '返回挑战中心', app.isPressed('skillClose'), false, false);
+  }
+  function renderSkillReceipt(app) {
+    const l = app.layout, r = l.receipt, result = app.skillResult;
+    ctx.fillStyle = 'rgba(35,44,83,.72)';
+    ctx.fillRect(0, 0, l.width, l.height);
+    roundBox(ctx, r.x, r.y + 7, r.width, r.height, 24, '#ba743a');
+    roundBox(ctx, r.x, r.y, r.width, r.height, 24, '#fff0cc', '#65302c', 3);
+    contain(ctx, art.coin, { x: r.right - 86, y: r.y - 30, width: 65, height: 65 });
+    const x = r.x + 21, span = r.width - 42;
+    text(ctx, '技巧训练场', x, r.y + 36, 12, '#73492d');
+    text(ctx, `${app.skill.config.title} · ${result.completed ? '已完成' : '未完成'}`,
+      x, r.y + 70, 23, '#4b2025', 'left', false, span);
+    text(ctx, result.message, x, r.y + 104, 13, '#73492d', 'left', false, span);
+    for (const [i, [label, amount]] of [
+      ['送达', `${result.delivered} 件`], ['掉落', `${result.lost} 件`], ['挑战实收', `¥${result.score}`],
+    ].entries()) {
+      const y = r.y + 153 + 40 * i;
+      text(ctx, label, x, y, 13, '#73492d');
+      text(ctx, amount, r.right - 21, y, i === 2 ? 24 : 15, '#4b2025', 'right');
+    }
+    if (!result.saved) text(ctx, '完成记录暂存本次游戏', x, r.y + 265, 11, '#73492d');
+    button(ctx, art.primary, l.skillRetry, result.completed ? '再挑战一次' : '重试', app.isPressed('skillRetry'), false);
+    button(ctx, art.plaque, l.skillReturn, '返回挑战中心', app.isPressed('skillExit'), false, false);
+  }
   function render(app, time, hint) {
     const l = app.layout,
       dpr = app.dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (app.p3.panel.active && l.width <= l.height) {
+      app.p3.panel.draw(ctx, l.width, l.height, {top:l.top, bottom:l.bottom, assets:art});
+      return;
+    }
     ctx.clearRect(0, 0, l.width, l.height);
-    ctx.drawImage(art.yard, 0, 0, l.width, l.height);
+    ctx.drawImage(resolveYard(art, app.game.vehicle.id), 0, 0, l.width, l.height);
     ctx.drawImage(app.stageCanvas, l.stage.x, l.stage.y, l.stage.width, l.stage.height);
     contain(ctx, art.logo, l.logo);
     ctx.save();
@@ -340,12 +477,15 @@ export function createView(platform, art) {
     }
     sliced(ctx, art.plaque, l.earnings, 70);
     contain(ctx, art.coin, { x: l.earnings.x - 14, y: l.earnings.y - 1, width: 43, height: 45 });
+    const score = app.game.score;
+    const amountRight = l.earnings.right - 10;
+    text(ctx, '本车运费', amountRight, l.earnings.y + 9, 9, '#6b3b27', 'right');
     text(
       ctx,
-      `¥${app.game.score}`,
-      l.earnings.right - 10,
-      l.earnings.y + l.earnings.height / 2 - 1,
-      Math.min(34, l.width * 0.075),
+      `¥${score}`,
+      amountRight,
+      l.earnings.y + l.earnings.height * 0.62,
+      Math.min(31, l.width * 0.074),
       '#4b2025',
       'right',
       false,
@@ -364,13 +504,15 @@ export function createView(platform, art) {
     for (let i = 0; i < 3; i++) {
       const x = l.lives.x + i * 35,
         y = l.lives.y;
-      roundBox(ctx, x, y + 2, 29, 31, 10, '#73332b');
-      roundBox(ctx, x, y, 29, 31, 10, '#ffdfa3', '#542431');
-      roundBox(ctx, x + 3, y + 3, 22, 22, 7, '#fff3cd');
-      if (i < app.game.lost) text(ctx, '×', x + 14.5, y + 14, 34, '#f4483f', 'center', 1.6);
+      roundBox(ctx, x, y + 2, 29, 22, 8, '#73332b');
+      roundBox(ctx, x, y, 29, 22, 8, '#ffdfa3', '#542431');
+      roundBox(ctx, x + 3, y + 3, 22, 15, 6, '#fff3cd');
+      if (i < app.game.lost) text(ctx, '×', x + 14.5, y + 11, 26, '#f4483f', 'center', 1.6);
     }
-    const record = recordProgress(app.game.score, app.recordTarget);
-    if (app.game.placed === 0)
+    text(ctx, `掉落 ${app.game.lost}/3`, l.lives.right, l.lives.y + 31, 12, '#fff9e1', 'right', 1.4);
+    const record = recordProgress(score, app.recordTarget);
+    const goal = careerGoal(app.career.snapshot);
+    if (!app.skill && app.game.placed === 0)
       button(
         ctx,
         art.plaque,
@@ -380,34 +522,49 @@ export function createView(platform, art) {
         false,
         false,
       );
-    text(ctx, record.title, l.stage.right - 6, l.stage.y + 13, 9, '#fff8de', 'right');
-    text(
-      ctx,
-      record.detail,
-      l.stage.right - 6,
-      l.stage.y + 29,
-      10,
-      record.exceeded ? '#ffe592' : '#fff8de',
-      'right',
-      record.exceeded ? 1 : false,
-    );
-    if (app.game.placed === 0 && !app.selected) {
-      const goal = careerGoal(app.career.snapshot);
+    if (!app.skill && app.game.placed === 0)
+      button(ctx, art.plaque, l.challengeOpen, '搬运挑战', app.isPressed('center:open'), false, false);
+    if (app.p3.flags.liveOpsEnabled && !app.skill && !app.game.placed)
+      button(ctx, art.plaque, l.p3Live, '活动中心', app.isPressed('p3Live'), false, false);
+    if (app.skill) renderSkillHud(app);
+    else {
+      const recordY = l.stage.y + (app.game.placed === 0 ? 53 : 13);
+      text(ctx, record.title, l.stage.right - 6, recordY, 9, '#fff8de', 'right', 1);
       text(
         ctx,
-        goal.vehicle
-          ? `${goal.vehicle.name} · 还差 ¥${goal.remaining}`
-          : `车库 ${VEHICLES.length} / ${VEHICLES.length} · 换辆车试试`,
-        14,
-        l.stage.y + 48,
-        9,
-        '#fff8de',
+        !goal.vehicle && app.game.placed === 0 && !app.selected
+          ? shortMasteryTarget(vehicleMastery(app.game.vehicle.id, app.recordTarget))
+          : recordDetail(record, score, app.recordTarget),
+        l.stage.right - 6,
+        recordY + 16,
+        10,
+        record.exceeded ? '#ffe592' : '#fff8de',
+        'right',
+        1,
       );
-      meter(14, l.stage.y + 57, 116, goal.ratio);
+      if (app.game.placed === 0 && !app.selected && goal.vehicle && !app.orderStatus) {
+        text(
+          ctx,
+          `${goal.vehicle.name} · 还差 ¥${goal.remaining}`,
+          14,
+          l.stage.y + 48,
+          9,
+          '#fff8de',
+        );
+        meter(14, l.stage.y + 57, 116, goal.ratio);
+      }
+    }
+    if (app.orderStatus) renderOrderHud(app);
+    else if (app.p3.challenge) {
+      const y = l.stage.y + (app.game.placed ? 3 : 50);
+      roundBox(ctx, l.stage.x + 4, y, 160, 39, 10, '#fff0c9', '#936242', 1.5);
+      text(ctx, app.p3.challenge.title, l.stage.x+12, y+12, 12, '#593326');
+      text(ctx, app.p3.challenge.description, l.stage.x+12, y+28, 10, '#6f452e', 'left', false, 145);
     }
     prepareChoices(app);
     sliced(ctx, art.shelf, l.shelf, 120);
-    choices.forEach(({ canvas, bounds, shape, freight }, i) => {
+    const availableChoices = app.skill?.order && app.game.placed >= app.skill.config.count ? [] : choices;
+    availableChoices.forEach(({ canvas, bounds, shape, freight }, i) => {
       const r = l.choices[i],
         chosen = app.selected?.shape.id === shape.id;
       ctx.save();
@@ -441,27 +598,24 @@ export function createView(platform, art) {
       freightInfo(freight, l.choiceInfo[i], l.height <= 680);
       ctx.restore();
     });
-    const turn = Math.max(1, app.game.placed + (app.game.phase === 'ready' ? 1 : 0));
+    const turn = Math.min(
+      app.skill?.order ? app.skill.config.count : Infinity,
+      Math.max(1, app.game.placed + (app.game.phase === 'ready' ? 1 : 0)),
+    );
     if (hint?.kind !== 'intro')
       text(ctx, `第 ${turn} 件`, l.turn.x, l.turn.y, 9, '#553028', 'right');
-    const ready = app.game.phase === 'ready';
+    const checkout = describeCheckout(app.game, app.activePointer);
     button(
       ctx,
       art.primary,
       l.checkout,
-      ready
-        ? '收工'
-        : app.game.phase === 'finished'
-          ? '已收工'
-          : app.game.phase === 'closing'
-            ? '清点中'
-            : '稳一稳…',
+      checkout.amount ? `${checkout.label} · ${checkout.amount}` : checkout.label,
       press(app, 'checkout'),
-      !ready || app.game.placed === 0 || app.activePointer !== null,
+      checkout.disabled,
     );
     drawCheckoutCue(ctx, l.checkout, hint);
     if (app.result && !app.departure.active) receipt(app);
-    if (app.toast && time < app.toast.until && (!app.result || app.toast.warn)) {
+    if (app.toast && !hint && !app.riskNotice && time < app.toast.until && (!app.result || app.toast.warn)) {
       ctx.font = 'bold 12px sans-serif';
       const w = Math.min(l.width - 30, ctx.measureText(app.toast.message).width + 26),
         x = (l.width - w) / 2,
@@ -477,7 +631,11 @@ export function createView(platform, art) {
         'center',
       );
     }
-    if (app.dispatch) dispatch(app);
+    if (app.skillResult && !app.skill.order) renderSkillReceipt(app);
+    if (app.skillBoard) renderSkillBoard(app);
+    else if (app.dispatch && !app.transportBoard) dispatch(app);
+    if (app.transportBoard) renderTransport(app);
+    if (app.center.page) renderChallengeCenter(ctx, art, app);
     if (l.width > l.height) {
       ctx.fillStyle = '#30a8e6';
       ctx.fillRect(0, 0, l.width, l.height);
@@ -490,7 +648,7 @@ export function createView(platform, art) {
     canvas.height = 400;
     const c = canvas.getContext('2d');
     // Crop the portrait yard to the landscape share card; preserve its proportions.
-    const background = art.yard;
+    const background = resolveYard(art, app.game.vehicle.id);
     const backgroundScale = Math.max(500 / background.width, 400 / background.height);
     c.drawImage(
       background,

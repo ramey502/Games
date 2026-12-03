@@ -2,9 +2,9 @@ const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, value));
 
 // Celebrate a real bridge only: two distinct lower parcels contact it on opposite
 // sides of its mass centre. Side-by-side touching and a single pedestal do not count.
-export function bridgePlacement(game, parcel) {
+export function bridgeSupportPairs(game, parcel) {
   const body = parcel.body,
-    supports = new Set();
+    supports = new Map();
   for (const pair of game.engine.pairs.list) {
     if (!pair.isActive) continue;
     const a = pair.bodyA.parent || pair.bodyA,
@@ -16,12 +16,28 @@ export function bridgePlacement(game, parcel) {
       other.position.y > body.position.y + 8 &&
       Math.abs(pair.collision.normal.y) > 0.7
     )
-      supports.add(other);
+      supports.set(other, pair);
   }
-  return (
-    [...supports].some((b) => b.position.x < body.position.x - 8) &&
-    [...supports].some((b) => b.position.x > body.position.x + 8)
-  );
+  const bodies = [...supports.keys()];
+  const left = bodies.find((b) => b.position.x < body.position.x - 8);
+  const right = bodies.find((b) => b.position.x > body.position.x + 8);
+  return left && right ? [supports.get(left), supports.get(right)] : null;
+}
+
+export function bridgeContactPoints(game, parcel) {
+  const pairs = bridgeSupportPairs(game, parcel) ?? [];
+  return pairs.flatMap(({ collision }) => {
+    const points = collision.supports.slice(0, collision.supportCount).filter(Boolean);
+    if (!points.length) return [];
+    return [{
+      x: points.reduce((sum, point) => sum + point.x, 0) / points.length,
+      y: points.reduce((sum, point) => sum + point.y, 0) / points.length,
+    }];
+  });
+}
+
+export function bridgePlacement(game, parcel) {
+  return bridgeSupportPairs(game, parcel) !== null;
 }
 
 // This observer only reads the simulation. A leaning but motionless load is quiet.

@@ -23,7 +23,7 @@ export function text(
   maxWidth = Infinity,
 ) {
   ctx.font = `bold ${size}px sans-serif`;
-  const measuredWidth = ctx.measureText(String(value)).width;
+  const measuredWidth = Number.isFinite(maxWidth) ? ctx.measureText(String(value)).width : 0;
   if (measuredWidth > maxWidth) {
     size *= maxWidth / measuredWidth;
     ctx.font = `bold ${size}px sans-serif`;
@@ -77,6 +77,11 @@ export function button(ctx, image, r, label, pressed, disabled, primary = true) 
   }
   if (disabled) ctx.globalAlpha = 0.64;
   sliced(ctx, image, r, primary ? 115 : 70);
+  if (disabled && primary) {
+    ctx.globalAlpha = 0.52;
+    roundBox(ctx, r.x + 4, r.y + 4, r.width - 8, r.height - 8, (r.height - 8) / 2, '#9e6258');
+    ctx.globalAlpha = 1;
+  }
   text(
     ctx,
     label,
@@ -86,6 +91,7 @@ export function button(ctx, image, r, label, pressed, disabled, primary = true) 
     primary ? '#fff2cf' : '#653124',
     'center',
     primary ? 2 : false,
+    r.width - 20,
   );
   ctx.restore();
 }

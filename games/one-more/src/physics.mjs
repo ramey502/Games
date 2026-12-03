@@ -8,6 +8,7 @@ import {
 } from './shapes.mjs';
 import { createTensionFeedback, bridgePlacement } from './feedback.mjs';
 import { runSetup } from './routes.mjs';
+import { expandedSupply } from './loading-freight.mjs';
 export { SHAPES, parcelPose } from './shapes.mjs';
 export const WIDTH = 360;
 export const HEIGHT = 492;
@@ -48,9 +49,8 @@ export function createGame(Matter, seed = Date.now(), options = {}) {
         ),
       );
   Composite.add(engine.world, supports);
-  const tier = freightTier(vehicle.tier),
-    pool = tier.pool;
-  const pairs = [openingPair(runSeed, tier.level)];
+  const tier = freightTier(vehicle.tier);
+  const pairs = [options.orderOffers?.[0] ?? openingPair(runSeed, tier.level)];
   const shuffle = (items) => {
     const list = [...items];
     for (let i = list.length - 1; i > 0; i--) {
@@ -67,22 +67,32 @@ export function createGame(Matter, seed = Date.now(), options = {}) {
     if (!bag.some(eligible)) bag.push(...shuffle(source.filter(eligible)));
     return bag.splice(bag.findIndex(eligible), 1)[0];
   };
-  // After two gentle opening choices, three out of every five rounds offer one
-  // tier-specific item (30% of candidate slots). The other item stays easier.
-  // Preview reads generate each round only once and never reroll either choice.
+  const expandedBag = [];
+  const supply = options.expandedFreight && expandedSupply(
+    vehicle,
+    runSeed,
+    shuffle,
+    (source, special) => draw(expandedBag, source, special, true),
+    random,
+  );
+  function standardPair(round, allowSpecial = true) {
+    const special =
+      allowSpecial && tier.special.length > 0 && round >= 2 && (round - 2 + (runSeed % 5)) % 5 < 3;
+    const contrast = round >= 2 && round % 4 !== 1;
+    const a = draw(saferBag, tier.safer);
+    const b = special
+      ? draw(specialBag, tier.special, a, contrast)
+      : draw(saferBag, tier.safer, a, contrast);
+    return random() < 0.5 ? [a, b] : [b, a];
+  }
+  // Generate a given round only once, including when a preview has already read it.
   const offersAt = (round) => {
+    if (round >= options.roundLimit) return [];
+    if (options.skillOffers) return options.skillOffers[round % options.skillOffers.length];
     while (pairs.length <= round) {
       const current = pairs.length;
-      const special =
-        tier.special.length > 0 && current >= 2 && (current - 2 + (runSeed % 5)) % 5 < 3;
-      // Most pairs contrast uses; keep an occasional same-role choice so the starter
-      // vehicle is not forced to offer a square in every single round.
-      const contrast = current >= 2 && current % 4 !== 1;
-      const a = draw(saferBag, tier.safer);
-      const b = special
-        ? draw(specialBag, tier.special, a, contrast)
-        : draw(saferBag, tier.safer, a, contrast);
-      pairs.push(random() < 0.5 ? [a, b] : [b, a]);
+      pairs.push(options.orderOffers?.[current] ??
+        (supply ? supply.pair(current, () => standardPair(current, current < 2)) : standardPair(current)));
     }
     return pairs[round];
   };
@@ -91,7 +101,7 @@ export function createGame(Matter, seed = Date.now(), options = {}) {
     scene,
     vehicle,
     tier: tier.level,
-    pool,
+    pool: supply?.pool ?? tier.pool,
     engine,
     deck,
     supports,

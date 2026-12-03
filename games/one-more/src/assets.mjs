@@ -1,5 +1,7 @@
 import { configureArt, uiRects } from './art-textures.mjs';
 
+import { P3_FLAGS } from './p3-flags.mjs';
+
 function image(name) {
   const asset = new Image();
   asset.src = new URL(`../assets/${name}.webp`, import.meta.url).href;
@@ -10,7 +12,7 @@ export async function loadArt() {
   const [
     parcels,
     ui,
-    ,
+    yard,
     foam,
     toolbox,
     ballast,
@@ -23,6 +25,7 @@ export async function loadArt() {
     tricycle,
     shortbed,
     logo,
+    night,
   ] = await Promise.all([
     image('parcels'),
     image('interface'),
@@ -35,6 +38,7 @@ export async function loadArt() {
     image('tricycle'),
     image('shortbed'),
     image('logo-overload'),
+    P3_FLAGS.cosmeticsEnabled ? image('night-market').catch(() => null) : null,
   ]);
   configureArt(
     parcels,
@@ -46,6 +50,7 @@ export async function loadArt() {
     exposeSprite(ui, name, rect);
   }
   exposeSprite(logo, 'logo', [0, 0, logo.width, logo.height]);
+  return { yard, night, logo };
 }
 
 // Slice the atlases once, at startup. CSS then reuses the original artwork.

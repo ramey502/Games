@@ -56,13 +56,20 @@ export function createLayout(info) {
     panelWidth,
     panelHeight,
   );
-  const cardH = (panelHeight - 192) / 2,
+  const cardH = (panelHeight - 220) / 2,
     vehicleW = (panelWidth - 38) / 2;
+  const skillHeight = Math.min(500, height - safeTop - safeBottom - 26);
+  const skillPanel = rect(panel.x, safeTop + (height - safeTop - safeBottom - skillHeight) / 2, panelWidth, skillHeight);
+  const skillCardHeight = Math.min(98, (skillHeight - 193) / 3);
+  const transportHeight = Math.min(465, height - safeTop - safeBottom - 24);
+  const transportPanel = rect(panel.x, safeTop + (height - safeTop - safeBottom - transportHeight) / 2, panelWidth, transportHeight);
+  const transportCardHeight = Math.min(53, (transportHeight - 194) / 5);
   return {
     width,
     height,
     top,
     bottom,
+    safeTop,
     headerHeight,
     short,
     stage,
@@ -72,8 +79,29 @@ export function createLayout(info) {
     restart,
     dispatchPanel: panel,
     dispatchOpen: rect(14, stage.y + 2, 96, 36),
+    challengeOpen: rect(width - 120, stage.y + 2, 106, 44),
+    p3Live: rect(width / 2 - 40, stage.y + 2, 80, 36),
+    p3Garage: rect(panel.right - 195, panel.y + 11, 50, 30),
     dispatchClose: rect(panel.right - 44, panel.y + 8, 36, 36),
-    dispatchStart: rect(width / 2 - 72, panel.bottom - 69, 144, 54),
+    skillOpen: rect(panel.right - 142, panel.y + 11, 92, 30),
+    skillPanel,
+    skillCards: [0, 1, 2].map((index) =>
+      rect(skillPanel.x + 12, skillPanel.y + 68 + index * (skillCardHeight + 8), panelWidth - 24, skillCardHeight),
+    ),
+    skillStart: rect(width / 2 - 82, skillPanel.bottom - 102, 164, 44),
+    skillClose: rect(width / 2 - 77, skillPanel.bottom - 52, 154, 44),
+    skillExit: rect(stage.right - 55, stage.y + 8, 45, 36),
+    skillQuickRetry: rect(stage.right - 105, stage.y + 8, 45, 36),
+    skillRetry: restart,
+    skillReturn: rect(width / 2 - 73, share.y, 146, 44),
+    dispatchOrders: rect(panel.x + 14, panel.bottom - 64, 112, 44),
+    dispatchStart: rect(panel.x + 134, panel.bottom - 69, panel.width - 149, 54),
+    transportPanel,
+    transportCards: Array.from({ length: 5 }, (_, index) =>
+      rect(transportPanel.x + 13, transportPanel.y + 61 + index * (transportCardHeight + 6),
+        panelWidth - 26, transportCardHeight)),
+    transportStart: rect(width / 2 - 84, transportPanel.bottom - 101, 168, 44),
+    transportClose: rect(width / 2 - 84, transportPanel.bottom - 52, 168, 44),
     vehicle0: rect(panel.x + 14, panel.y + 62, vehicleW, cardH),
     vehicle1: rect(panel.x + 24 + vehicleW, panel.y + 62, vehicleW, cardH),
     vehicle2: rect(panel.x + 14, panel.y + 72 + cardH, vehicleW, cardH),

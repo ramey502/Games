@@ -1,3 +1,4 @@
+import { loadout, drawStyledVehicle, drawCargoMark } from './cosmetic-paint.mjs';
 import { arrival, emptyPlayfield } from './interaction.mjs';
 import { WIDTH, DECK_Y, SHAPES, parcelPose } from './physics.mjs';
 import {
@@ -10,6 +11,8 @@ import {
 } from './art-textures.mjs';
 import { localPolygons } from './shapes.mjs';
 import { drawOnboarding, ROTATION_CHIP } from './onboarding-art.mjs';
+import { HEIGHT_LIMIT } from './transport-orders.mjs';
+import { balanceNotice, createLoadBalance, loadMoment, rotatePoint, tiltPose } from './load-balance.mjs';
 
 const CLOSE_ZOOM = 1.35;
 const FLOOR_Y = DECK_Y + 56;
@@ -109,7 +112,7 @@ function silhouette(ctx, shape, x, y, angle, fill, stroke) {
 }
 
 // Artwork and the held silhouette follow the same cargo geometry.
-export function drawParcel(ctx, shape, x, y, angle = 0, scale = 1, alpha = 1, ghost = false) {
+export function drawParcel(ctx, shape, x, y, angle = 0, scale = 1, alpha = 1, ghost = false, appearance = loadout()) {
   const w = shape.width,
     h = shape.height;
   ctx.save();
@@ -128,6 +131,7 @@ export function drawParcel(ctx, shape, x, y, angle = 0, scale = 1, alpha = 1, gh
     ctx.drawImage(parcelAtlas, ...parcelRects[shape.texture || shape.id], -w / 2, -h / 2, w, h);
   }
   ctx.shadowColor = 'transparent';
+  drawCargoMark(ctx, shape, appearance.cargo);
   if (ghost) {
     ctx.lineWidth = 1.7;
     silhouette(ctx, shape, 0, 0, 0, '#a09ae16e', '#fff8ee');
@@ -179,7 +183,11 @@ export function vehiclePreview(vehicle) {
     : { center: 180, width: vehicle.deckWidth + 32, height: vehicle.id === 'trolley' ? 124 : 110 };
 }
 
-export function drawVehicle(ctx, vehicle) {
+export function drawVehicle(ctx, vehicle, appearance = loadout(vehicle?.id)) {
+  drawStyledVehicle(ctx, vehicle, appearance, DECK_Y, drawBaseVehicle);
+}
+
+function drawBaseVehicle(ctx, vehicle) {
   if (vehicle?.id === 'shortbed') {
     const sprite = vehicleSprites.shortbed;
     // Source deck x151..1616, y386; crop origin48,223 and size1579×653.
@@ -306,29 +314,36 @@ export function createRenderer(canvas, gameGetter, selectedGetter, environment =
   let zoom = initialZoom(),
     bump = 0,
     shake = 0;
+  const balance = createLoadBalance();
+  let lean = { angle: 0, level: 'level' };
+  let pose = tiltPose(gameGetter().vehicle, 0);
+  let moment = 0, nextSample = 0;
+  const liveTilt = () => !!gameGetter().loadBalance;
   const particles = [],
-    labels = [],
     rings = [],
     wobbles = [];
-  // Cache each cargo sprite once; material details add no per-frame texture work.
-  const sprites = new Map(
-    SHAPES.map((shape) => {
-      const sprite = createArtCanvas();
-      sprite.width = (shape.width + 24) * 3;
-      sprite.height = (shape.height + 24) * 3;
-      const brush = sprite.getContext('2d');
-      brush.scale(3, 3);
-      drawParcel(brush, shape, (shape.width + 24) / 2, (shape.height + 24) / 2);
-      return [shape.id, sprite];
-    }),
-  );
+  const sprites = new Map();
+  function cargoSprite(shape) {
+    const appearance = loadout(gameGetter().vehicle.id);
+    const key = shape.id + '/' + appearance.cargo;
+    if (sprites.has(key)) return sprites.get(key);
+    const sprite = createArtCanvas();
+    sprite.width = (shape.width + 24) * 3;
+    sprite.height = (shape.height + 24) * 3;
+    const brush = sprite.getContext('2d');
+    brush.scale(3, 3);
+    drawParcel(brush, shape, (shape.width + 24) / 2, (shape.height + 24) / 2, 0, 1, 1, false, appearance);
+    sprites.set(key, sprite);
+    return sprite;
+  }
   const resize = () => {
     const box = getBounds();
     cssWidth = box.width;
     cssHeight = box.height;
     const dpr = Math.min(getPixelRatio(), 2.5);
-    canvas.width = Math.round(cssWidth * dpr);
-    canvas.height = Math.round(cssHeight * dpr);
+    const width = Math.round(cssWidth * dpr), height = Math.round(cssHeight * dpr);
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
     fit = cssWidth / WIDTH;
   };
   if (environment.observeResize !== false) new ResizeObserver(resize).observe(canvas);
@@ -339,12 +354,19 @@ export function createRenderer(canvas, gameGetter, selectedGetter, environment =
     ctx.scale(fit * zoom, fit * zoom);
     ctx.translate(-WIDTH / 2, -FLOOR_Y);
   }
-  const worldPoint = (clientX, clientY) => {
+  const worldPoint = (clientX, clientY, screenLift = 0) => {
     const rect = getBounds();
-    return {
+    return rotatePoint({
       x: (clientX - rect.left - cssWidth / 2) / (fit * zoom) + WIDTH / 2,
-      y: (clientY - rect.top - cssHeight + FLOOR_INSET) / (fit * zoom) + FLOOR_Y,
-      fingerOffset: 44 / (fit * zoom),
+      y: (clientY - screenLift - rect.top - cssHeight + FLOOR_INSET) / (fit * zoom) + FLOOR_Y,
+    }, pose, true);
+  };
+  const screenPoint = (x, y) => {
+    const rect = getBounds();
+    const point = rotatePoint({ x, y }, pose);
+    return {
+      x: rect.left + cssWidth / 2 + (point.x - WIDTH / 2) * fit * zoom,
+      y: rect.top + cssHeight - FLOOR_INSET + (point.y - FLOOR_Y) * fit * zoom,
     };
   };
   function rotationGuide(game, selected) {
@@ -357,8 +379,10 @@ export function createRenderer(canvas, gameGetter, selectedGetter, environment =
       max: { x: preview.x + preview.width / 2, y: preview.y + preview.height / 2 },
     });
     const clear = (x, y, w, h) => {
-      const min = point(x - 3, y - 3);
-      const max = point(x + w + 3, y + h + 3);
+      const points = [point(x - 3, y - 3), point(x + w + 3, y - 3),
+        point(x - 3, y + h + 3), point(x + w + 3, y + h + 3)];
+      const min = { x: Math.min(...points.map((p) => p.x)), y: Math.min(...points.map((p) => p.y)) };
+      const max = { x: Math.max(...points.map((p) => p.x)), y: Math.max(...points.map((p) => p.y)) };
       // Leave the trolley handle and cab clear as well as the actual colliders.
       if (max.y >= DECK_Y - (x < cssWidth / 2 ? 76 : 43)) return false;
       return !occupied.some(
@@ -387,25 +411,86 @@ export function createRenderer(canvas, gameGetter, selectedGetter, environment =
       });
     return { chip, target };
   }
-  function cart(time) {
-    const bob = reduced ? 0 : Math.sin(time * 26) * bump;
+  function drawRiskNotice(notice, game) {
+    const income = notice.kind === 'income';
+    const deduction = notice.kind === 'deduction' || notice.kind === 'lean-critical';
+    const size = income ? 16 : 13;
+    ctx.save();
+    ctx.font = `750 ${size}px -apple-system, "PingFang SC", sans-serif`;
+    const width = Math.min(
+      cssWidth - 16,
+      Math.max(...notice.lines.map((line) => ctx.measureText(line).width)) + 28,
+    );
+    const height = 14 + notice.lines.length * 20;
+    const mid = (cssWidth - width) / 2;
+    const stage = getBounds();
+    const cargo = game.cargo;
+    const y = 56;
+    const x =
+      [mid, cssWidth - width - 8, 8].find((left) => {
+        const points = [
+          worldPoint(stage.left + left - 4, stage.top + y - 4),
+          worldPoint(stage.left + left + width + 4, stage.top + y - 4),
+          worldPoint(stage.left + left - 4, stage.top + y + height + 4),
+          worldPoint(stage.left + left + width + 4, stage.top + y + height + 4),
+        ];
+        const min = { x: Math.min(...points.map((p) => p.x)), y: Math.min(...points.map((p) => p.y)) };
+        const max = { x: Math.max(...points.map((p) => p.x)), y: Math.max(...points.map((p) => p.y)) };
+        return cargo.every(
+          ({ body: { bounds } }) =>
+            max.x <= bounds.min.x ||
+            min.x >= bounds.max.x ||
+            max.y <= bounds.min.y ||
+            min.y >= bounds.max.y,
+        );
+      }) ?? mid;
+    ctx.beginPath();
+    ctx.roundRect(x, y, width, height, 10);
+    ctx.fillStyle = income ? '#6b3029' : deduction ? '#ffe6cc' : '#fff3d4';
+    ctx.strokeStyle = income ? '#ffda86' : '#713a2d';
+    ctx.lineWidth = 1.5;
+    ctx.fill();
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const [i, line] of notice.lines.entries()) {
+      ctx.fillStyle = income ? '#fff0a1' : deduction && i === 0 ? '#94392e' : '#553028';
+      ctx.fillText(line, x + width / 2, y + 17 + i * 20, width - 12);
+    }
+    ctx.restore();
+  }
+  function cartShadow(bob) {
     ctx.save();
     ctx.translate(0, bob);
     ctx.fillStyle = '#35335a44';
     ctx.beginPath();
     const vehicle = gameGetter().vehicle;
+    const preview = vehiclePreview(vehicle);
     ctx.ellipse(
-      vehiclePreview(vehicle).center,
+      preview.center,
       DECK_Y + 48,
-      vehiclePreview(vehicle).width / 2,
+      preview.width / 2,
       8,
       0,
       0,
       Math.PI * 2,
     );
     ctx.fill();
-    // Atlas deck surface is x1095..1502, y807. Align it with the unchanged 156px collider.
-    drawVehicle(ctx, gameGetter().vehicle);
+    ctx.restore();
+  }
+  function spatialGuides(game) {
+    const { min, max } = game.deck.bounds;
+    const center = (min.x + max.x) / 2;
+    ctx.save();
+    ctx.setLineDash([3, 6]);
+    line(ctx, [[center, DECK_Y - 3], [center, DECK_Y - 98]], '#fff4cd86', 1.25);
+    ctx.setLineDash([]);
+    line(ctx, [[min.x, DECK_Y - 4], [max.x, DECK_Y - 4]], '#fff5c496', 2);
+    for (const x of [min.x, max.x]) {
+      line(ctx, [[x, DECK_Y - 2], [x, DECK_Y - 12]], '#ffebad9a', 2);
+      for (const height of [32, 64, 96])
+        line(ctx, [[x - 3, DECK_Y - height], [x + 3, DECK_Y - height]], '#fff4cd86', 1.5);
+    }
     ctx.restore();
   }
   function ghost(selected) {
@@ -454,22 +539,36 @@ export function createRenderer(canvas, gameGetter, selectedGetter, environment =
   return {
     resize,
     worldPoint,
+    screenPoint,
+    get balanceNotice() { return liveTilt() ? balanceNotice(lean.level, lean.angle) : null; },
     reducedMotion: reduced,
-    clampDragX(x, width) {
-      // Keep the held silhouette on screen; this is a viewport edge, not a cart constraint.
-      const reach = Math.max(0, (cssWidth / 2 - 6) / (fit * zoom) - width / 2);
-      return Math.max(WIDTH / 2 - reach, Math.min(WIDTH / 2 + reach, x));
+    clampDragX(x, width, y = DECK_Y, height = 0) {
+      // Intersect the world row with the rendered viewport at the held height.
+      const c = Math.cos(pose.angle), s = Math.sin(pose.angle);
+      const reach = Math.max(0, (cssWidth / 2 - 6) / (fit * zoom));
+      const span = Math.max(0, reach - (width * c + height * Math.abs(s)) / 2) / c;
+      const middle = pose.x + (WIDTH / 2 - pose.x + (y - pose.y) * s) / c;
+      return Math.max(middle - span, Math.min(middle + span, x));
     },
     reset() {
       particles.length = 0;
-      labels.length = 0;
       rings.length = 0;
       wobbles.length = 0;
       zoom = initialZoom();
+      balance.reset();
+      lean = { angle: 0, level: 'level' };
+      pose = tiltPose(gameGetter().vehicle, 0);
+      moment = nextSample = 0;
       bump = 0;
       shake = 0;
     },
+    clearWobble() {
+      wobbles.length = 0;
+    },
     effect(event) {
+      if (['drop', 'stable', 'lost', 'finished'].includes(event.type)) wobbles.length = 0;
+      if (event.type === 'skill-bridge' && !reduced)
+        for (const point of event.points) rings.push({ ...point, age: 0, support: true });
       if (event.type === 'turn' && !reduced)
         rings.push({ x: event.x, y: event.y, age: 0, turn: true });
       if (event.type === 'wobble' && !reduced) wobbles.push({ x: event.x, y: event.y, age: 0 });
@@ -489,31 +588,21 @@ export function createRenderer(canvas, gameGetter, selectedGetter, environment =
             });
         }
       }
-      if (event.type === 'stable' && event.earned > 0)
-        labels.push({
-          text: event.closeCall
-            ? `稳住了！ +¥${event.earned}`
-            : event.bridge
-              ? `搭住了！ +¥${event.earned}`
-              : `+¥${event.earned}`,
-          x: 180,
-          y: gameGetter().top - 14,
-          age: 0,
-          color: '#fff0a1',
-          closeCall: event.closeCall,
-        });
-      if (event.type === 'lost')
-        labels.push({
-          text: `−¥${event.parcel.shape.value}`,
-          x: Math.max(50, Math.min(310, event.parcel.body.position.x)),
-          y: DECK_Y - 20,
-          age: 0,
-          color: '#ffb398',
-        });
     },
-    render(dt, time, departure = 0, hint = null) {
+    render(dt, time, departure = 0, hint = null, notice = null) {
       const game = gameGetter(),
         selected = selectedGetter();
+      const tilted = liveTilt();
+      const holding = environment.isHolding?.() ?? selected?.dragging;
+      const cargo = game.cargo;
+      if (tilted && !holding && game.phase !== 'finished') {
+        if (game.elapsed >= nextSample) {
+          moment = loadMoment(game, environment.Matter.Query, cargo);
+          nextSample = game.elapsed + 0.025;
+        }
+        lean = balance.advance(moment, dt, motionPreference?.matches ?? reduced);
+        pose = tiltPose(game.vehicle, lean.angle);
+      }
       // Use the actual visible stack and preview, avoiding the old double headroom reserve.
       let sceneTop = game.top - 100;
       if (selected) {
@@ -524,13 +613,20 @@ export function createRenderer(canvas, gameGetter, selectedGetter, environment =
         );
       }
       let reach = Math.max(94, game.vehicle.deckWidth / 2 + 20, game.vehicle.viewReach || 0);
-      for (const parcel of game.cargo) {
-        if (parcel.body.bounds.min.y > DECK_Y) continue;
-        reach = Math.max(
-          reach,
-          WIDTH / 2 - parcel.body.bounds.min.x,
-          parcel.body.bounds.max.x - WIDTH / 2,
-        );
+      for (const { body } of cargo) {
+        if (body.bounds.min.y > DECK_Y) continue;
+        const { min, max } = body.bounds;
+        if (!tilted) {
+          reach = Math.max(reach, WIDTH / 2 - min.x, max.x - WIDTH / 2);
+          continue;
+        }
+        for (const x of [min.x, max.x]) {
+          for (const y of [min.y, max.y]) {
+            const display = rotatePoint({ x, y }, pose);
+            reach = Math.max(reach, Math.abs(display.x - WIDTH / 2) + 4);
+            sceneTop = Math.min(sceneTop, display.y - 46);
+          }
+        }
       }
       const targetZoom = Math.min(
         CLOSE_ZOOM,
@@ -540,7 +636,7 @@ export function createRenderer(canvas, gameGetter, selectedGetter, environment =
       // Keep the cart anchored above the controls even for unlimited tall runs.
       // Fit the complete stack by zooming; never pan the wheels out of the stage.
       // Preserve camera and touch coordinates while the player's finger is down.
-      if (!selected?.dragging && game.phase !== 'finished') {
+      if (!holding && game.phase !== 'finished') {
         const easing = Math.min(1, dt * 4);
         zoom += (targetZoom - zoom) * easing;
       }
@@ -555,7 +651,7 @@ export function createRenderer(canvas, gameGetter, selectedGetter, environment =
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, cssWidth, cssHeight);
       ctx.save();
-      if (shake > 0.02) {
+      if (!tilted && shake > 0.02) {
         ctx.translate(Math.sin(time * 75) * shake, Math.cos(time * 63) * shake);
         shake *= Math.exp(-dt * 12);
       }
@@ -565,14 +661,32 @@ export function createRenderer(canvas, gameGetter, selectedGetter, environment =
         const distance = cssWidth / (2 * fit * zoom) + reach + 32 / (fit * zoom);
         ctx.translate(distance * p * p * (3 - 2 * p), 0);
       }
-      cart(time);
-      for (const p of game.cargo) {
+      const bob = reduced || tilted ? 0 : Math.sin(time * 26) * bump;
+      cartShadow(bob);
+      ctx.translate(pose.x, pose.y);
+      ctx.rotate(pose.angle);
+      ctx.translate(-pose.x, -pose.y);
+      if (tilted && selected && game.phase === 'ready') spatialGuides(game);
+      if (game.transportOrder?.id === 'low' && game.phase !== 'finished') {
+        ctx.save();
+        ctx.setLineDash([6, 5]);
+        const half = game.vehicle.deckWidth / 2;
+        line(ctx, [[180 - half, HEIGHT_LIMIT], [180 + half, HEIGHT_LIMIT]], '#9a4f25', 2.4);
+        ctx.setLineDash([]);
+        outlinedText(ctx, '限高', 180 - half + 15, HEIGHT_LIMIT - 8, 10, '#fff0ae');
+        ctx.restore();
+      }
+      ctx.save();
+      ctx.translate(0, bob);
+      drawVehicle(ctx, game.vehicle);
+      ctx.restore();
+      for (const p of cargo) {
         const { x, y, angle } = parcelPose(p);
         ctx.save();
         ctx.translate(x, y);
         ctx.rotate(angle);
         ctx.drawImage(
-          sprites.get(p.shape.id),
+          cargoSprite(p.shape),
           -(p.shape.width + 24) / 2,
           -(p.shape.height + 24) / 2,
           p.shape.width + 24,
@@ -607,23 +721,25 @@ export function createRenderer(canvas, gameGetter, selectedGetter, environment =
       for (let i = rings.length - 1; i >= 0; i--) {
         const ring = rings[i];
         ring.age += dt;
-        if (ring.age > 0.25) {
+        const life = ring.support ? 0.55 : 0.25;
+        if (ring.age > life) {
           rings.splice(i, 1);
           continue;
         }
-        ctx.globalAlpha = (1 - ring.age / 0.25) * 0.8;
+        ctx.globalAlpha = (1 - ring.age / life) * (ring.support ? 1 : 0.8);
+        const supportRadius = 6 + ring.age * 22;
         ctx.beginPath();
         ctx.ellipse(
           ring.x,
           ring.y,
-          ring.turn ? 5 + ring.age * 55 : 9 + ring.age * 75,
-          ring.turn ? 5 + ring.age * 55 : 2 + ring.age * 13,
+          ring.support ? supportRadius : ring.turn ? 5 + ring.age * 55 : 9 + ring.age * 75,
+          ring.support ? supportRadius : ring.turn ? 5 + ring.age * 55 : 2 + ring.age * 13,
           0,
           0,
           Math.PI * 2,
         );
-        ctx.strokeStyle = '#fff4ce';
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = ring.support ? '#ffdc82' : '#fff4ce';
+        ctx.lineWidth = ring.support ? 3 : 2;
         ctx.stroke();
       }
       for (let i = particles.length - 1; i >= 0; i--) {
@@ -645,33 +761,19 @@ export function createRenderer(canvas, gameGetter, selectedGetter, environment =
         ctx.restore();
       }
       ctx.globalAlpha = 1;
-      for (let i = labels.length - 1; i >= 0; i--) {
-        const label = labels[i];
-        label.age += dt;
-        if (label.age > 1.1) {
-          labels.splice(i, 1);
-          continue;
-        }
-        ctx.globalAlpha = Math.min(1, (1.1 - label.age) * 3);
-        outlinedText(
-          ctx,
-          label.text,
-          label.x,
-          label.y - (reduced ? 0 : label.age * 15),
-          (label.closeCall ? 17 : 14) / Math.min(1, fit * zoom),
-          label.color,
-        );
-      }
-      ctx.globalAlpha = 1;
       ctx.restore();
       if (hint) {
         drawOnboarding(ctx, hint, {
           width: cssWidth,
           height: cssHeight,
-          deckY: cssHeight - FLOOR_INSET + (DECK_Y - FLOOR_Y) * fit * zoom,
+          deckY: screenPoint(WIDTH / 2, DECK_Y).y - getBounds().top,
           rotation: hint.kind === 'rotation' ? rotationGuide(game, selected) : null,
           reduced: motionPreference?.matches ?? reduced,
         });
+      } else if (notice) drawRiskNotice(notice, game);
+      else if (tilted && !holding && game.phase === 'ready') {
+        const cue = balanceNotice(lean.level, lean.angle);
+        if (cue) drawRiskNotice(cue, game);
       }
       bump *= Math.exp(-dt * 6);
     },

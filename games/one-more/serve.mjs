@@ -1,4 +1,5 @@
 import { createReadStream } from 'node:fs';
+import { buildFlags } from './tools/p3-build-flags.mjs';
 import { stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, resolve, sep } from 'node:path';
@@ -21,7 +22,7 @@ createServer(async (request, response) => {
     const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
     const requested = pathname === '/' ? '/index.html' : pathname;
     if (
-      !/^\/(?:index\.html$|style\.css$|icon\.svg$|src\/|assets\/|node_modules\/matter-js\/build\/matter\.min\.js$)/.test(
+      !/^\/(?:index\.html$|style\.css$|icon\.svg$|src\/|minigame\/draw\.mjs$|assets\/|node_modules\/matter-js\/build\/matter\.min\.js$)/.test(
         requested,
       )
     )
@@ -34,6 +35,9 @@ createServer(async (request, response) => {
     )
       return response.writeHead(404).end();
     response.writeHead(200, { 'Content-Type': mime[extname(file)], 'Cache-Control': 'no-cache' });
+    if (pathname === '/src/p3-flags.mjs') {
+      for (const [key,value] of Object.entries(buildFlags)) response.write('const '+key+' = '+value+';\n');
+    }
     createReadStream(file)
       .on('error', () => response.destroy())
       .pipe(response);

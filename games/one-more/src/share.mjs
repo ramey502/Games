@@ -20,19 +20,20 @@ export async function shareResult(data, fallbackField) {
       if (error.name === 'AbortError') return 'cancelled';
     }
   }
+  const copy = [data.text, data.url].filter(Boolean).join('\n');
   try {
     if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(data.text);
+      await navigator.clipboard.writeText(copy);
       return 'copied';
     }
   } catch {
     // HTTP previews and denied clipboard permission use a selectable text field.
   }
   fallbackField.hidden = false;
-  fallbackField.value = data.text;
+  fallbackField.value = copy;
   fallbackField.focus({ preventScroll: true });
   fallbackField.select();
-  fallbackField.setSelectionRange(0, data.text.length);
+  fallbackField.setSelectionRange(0, copy.length);
   try {
     if (document.execCommand('copy')) {
       fallbackField.hidden = true;

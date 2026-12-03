@@ -2,7 +2,7 @@
 
 当前名称为《超载危机》，标题使用独立的 `logo-overload.webp` / `logo-overload.png`。下文旧名称仅为原素材的历史生成提示词，不再用于展示。
 
-本轮采用用户确认的自由堆叠效果图：`exec-2f1b2022-5dcc-441b-a2b5-d4424c03018b.png`。只调整美术和反馈，没有调整物理参数、发牌、运费、收工规则或碰撞体。
+仓库、箱体和界面图集沿用早期自由堆叠效果图的仓库卡通风格。
 
 场景和图集通过内置 imagegen 工具生成，参考图通过 `referenced_image_paths` 输入。原始生成文件保留在本机 Codex generated_images 目录；本目录中的 WebP 是项目实际使用的副本，WebP quality 91、alphaQuality 100，保持原像素尺寸和透明度。没有外部图片地址或运行时网络依赖。
 
@@ -12,13 +12,13 @@
 | `parcels.webp`        | 五种箱形和空推车，透明图集                 | 1536×1024 | 140752 字节 |
 | `interface.webp`      | 标题、分数底板、按钮、货架、金币，透明图集 | 1024×1536 | 134936 字节 |
 | `buttons-v2.webp`     | 金色圆形按钮底纹、金边暖红色按钮底纹       | 1254×1254 | 137154 字节 |
-| `rotate-base-v3.webp` | 恢复原版圆润质感的无图标金色底纹           | 1254×1254 | 65328 字节  |
+| `rotate-base-v3.webp` | 历史旋转按钮的无图标金色底纹               | 1254×1254 | 65328 字节  |
 
 UI 切图坐标见 `src/assets.mjs`；五种箱子的渲染外形与原物理矩形对齐。推车图中的装货面 x=1095…1502、y=807，对齐原宽 156、顶面 y=414 的静态碰撞体。UI 图集在加载时用 Canvas 切分，箱子纹理在创建渲染器时缓存。
 
 比例修复：扁平箱的 404×167 原图按横向 84 / 32 / 288 三段绘制到 108×32 的原碰撞尺寸，左右两段等比缩放，只延展无装饰的中间纸面。面单、胶带和边角不再随整张图片拉宽；先合成一张缓存纹理，再统一绘制阴影，避免分段接缝产生额外阴影。候选货架使用 `border-image`，左右各 120 像素包含支脚和铆钉，按原图高度 183 的比例缩放，中间台面适配屏幕宽度。
 
-当前按钮：按用户「最初的底部不差，只是有点大」的反馈，恢复 `interface.webp` 中的红色胶囊，裁切坐标 [527, 663, 477, 225]。左右各 115 像素等比缩放，只延展中段；「收工」128×58、「再来一车」144×58，保留原版圆润轮廓、高光和深红下沿。金色按钮恢复与原版一致的饱满质感；箭头仍单独绘制为 `rotate-arrow.svg`，两半以 (24, 24) 为中心旋转对称，固定居中于 48×48 的按钮。不恢复「旋转」文字、箱名或已去掉的底部说明。触摸时沿用原有按压状态，不改变自由堆叠或旋转逻辑。
+「收工」与「这车重试」使用 `interface.webp` 中的红色胶囊，裁切坐标 [527, 663, 477, 225]。左右各 115 像素等比缩放，只延展中段。当前旋转手势为轻点装货区空白处，金色旋转按钮底纹及 `rotate-arrow.svg` 保留为历史素材。
 
 历史素材：`buttons-v2.webp` 是上一轮的金色圆形、金边矩形按钮方案，保留文件和提示词供追溯；当前游戏不再加载它。
 
@@ -73,7 +73,7 @@ STRICT transparent separation of all six components, each in its specified cell.
 
 ## 按钮质感补充提示词
 
-参考：用户试玩截图 `codex-clipboard-77c25c27-5e31-4492-8e6d-f905bbdb3866.png`。
+该方案以早期试玩画面作为比例和风格参考。
 
 Use case: stylized-concept.
 Asset type: production transparent mobile-game button-skin sprite sheet.
@@ -90,7 +90,7 @@ Both bases must look like parts of the same tactile toy warehouse game UI kit. B
 
 ## 恢复原版金色按钮提示词
 
-使用内置 imagegen，以 `assets/interface.webp` 中原版金色按钮为编辑参考，移除原图里偏上的箭头，实际游戏继续叠加居中的 SVG 箭头。红色按钮直接复用原图集，没有重新生成。
+历史方案以 `interface.webp` 中的金色按钮为参考，移除偏上的箭头，再由界面叠加居中的 SVG 箭头。红色按钮沿用原图集。
 
 Use case: precise-object-edit.
 Asset type: one transparent production game UI button base.
