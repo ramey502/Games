@@ -50,6 +50,71 @@ export const TRIPS = {
     traction: 580,
   },
 };
+// Measured in world units from the empty chassis centre. These are spatial
+// observations only; the route has no Matter bodies and supplies no forces.
+const ROUTES = {
+  gentle: { distance: 225, parkingLength: 55 },
+  standard: { distance: 347, parkingLength: 50 },
+};
+export function createDeliveryRoute(profile, xStart) {
+  const { distance, parkingLength } = ROUTES[profile];
+  const direction = 1;
+  const layout = Object.freeze({
+    version: 'finish1',
+    xStart,
+    direction,
+    distance,
+    xFinish: xStart + direction * distance,
+    xEnd: xStart + direction * (distance + parkingLength),
+  });
+  let reference = null,
+    stillTime = 0;
+  return {
+    layout,
+    progress: 0,
+    crossed: false,
+    overran: false,
+    interrupted: null,
+    parked: false,
+    get outcome() {
+      return this.interrupted
+        ? 'interrupted'
+        : this.overran
+          ? 'overrun'
+          : this.parked
+            ? this.progress === 1
+              ? 'arrived'
+              : 'short'
+            : 'driving';
+    },
+    countingLoss: 0,
+    observeX(x) {
+      const travelled = (x - layout.xStart) * layout.direction;
+      this.progress = clamp(travelled / layout.distance, 0, 1);
+      this.crossed ||= travelled >= layout.distance;
+      this.overran ||= travelled > layout.distance + parkingLength;
+    },
+    observeStop(g) {
+      const body = g.chassis;
+      const quiet =
+        g.holdingBrake &&
+        g.grounded.some(Boolean) &&
+        Math.abs(body.velocity.x) < 0.07 &&
+        Math.abs(body.angularVelocity) <= 0.009 &&
+        g.wheels.every((w) => w.speed <= 0.22 && Math.abs(w.angularVelocity) <= 0.009);
+      if (
+        !quiet ||
+        !reference ||
+        Math.hypot(body.position.x - reference.x, body.position.y - reference.y) > 0.9 ||
+        Math.abs(body.angle - reference.angle) > 0.012
+      ) {
+        reference = quiet ? { ...body.position, angle: body.angle } : null;
+        stillTime = 0;
+      } else stillTime += 1 / 60;
+      this.parked = stillTime >= 0.25;
+    },
+  };
+}
 export function tripSpeed(t, profile = 'original') {
   if (profile === 'original') return 225 * Math.max(0, Math.min(t / 0.85, 1, (3.6 - t) / 0.95));
   const p = TRIPS[profile],
@@ -239,6 +304,7 @@ export function createCartLab(
     driveSpeed: 0,
     tripStartedX: 0,
   });
+  g.route = productTrip ? createDeliveryRoute(profile, origin.x) : null;
   const feedback = createTensionFeedback();
   const originalDrop = g.drop.bind(g);
   g.drop = (...args) => {
@@ -311,6 +377,8 @@ export function createCartLab(
       if (parcel && !parcel.lost) {
         if (g.departed && parcel.secured) {
           g.tripDeduction += parcel.shape.value;
+          if (g.route && g.phase === 'closing' && g.holdingBrake)
+            g.route.countingLoss += parcel.shape.value;
           g.firstTripLoss ??= {
             stage: g.runState,
             motion: g.driveStage,
@@ -393,12 +461,15 @@ export function createCartLab(
         Body.applyForce(wheel, wheels[i].position, { x: (mass * 0.5 * accel) / 1e6, y: 0 });
       }
       Engine.update(g.engine, MS / steps);
+      if (g.route && g.departed) g.route.observeX(chassis.position.x);
       contacts();
       if (Math.cos(chassis.angle) <= 0) g.tipped = true;
       g.peakAngle = Math.max(g.peakAngle, Math.abs(chassis.angle));
       if (g.placed)
         g.minWheelContacts = Math.min(g.minWheelContacts, g.grounded.filter(Boolean).length);
       if (g.tipped || g.lost >= 3) {
+        if (g.route && g.departed && (g.phase === 'transport' || g.tipped))
+          g.route.interrupted ??= g.tipped ? 'tip' : 'loss';
         if (g.phase !== 'closing') {
           g.phaseTime = 0;
           g.calmTime = 0;
@@ -477,6 +548,7 @@ export function createCartLab(
       }
     }
     advance();
+    if (g.route && g.departed) g.route.observeStop(g);
     const wobble = feedback.sample(g);
     if (wobble) g.events.push(wobble);
     if (g.phase !== 'closing' && g.phase !== 'settling') return;
@@ -514,6 +586,9 @@ export function createCartLab(
     }
     g.calmTime = calm ? g.calmTime + 1 / 60 : 0;
     if (g.phaseTime < 0.7 || g.calmTime < 0.55) return;
+    // The existing full-world rest window also certifies the chassis and
+    // both wheel poses, including cases with noisy solver velocities.
+    if (g.route && g.departed && g.phase === 'closing') g.route.parked = true;
     const earned = g.cargo.filter((p) => !p.secured).reduce((n, p) => n + p.shape.value, 0);
     const bridge = g.cargo.some((p) => !p.secured && bridgePlacement(g, p));
     const closeCall = feedback.settled(g);

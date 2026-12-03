@@ -183,6 +183,13 @@ test('grouping fixed steps for fast observation preserves events, poses and ever
           const bodies = [g.chassis, ...g.wheels, ...g.cargo.map((p) => p.body)];
           trajectory.push([
             g.runState,
+            [
+              g.route.progress,
+              g.route.crossed,
+              g.route.parked,
+              g.route.outcome,
+              g.route.countingLoss,
+            ],
             g.score,
             g.tripDeduction,
             g.drainEvents().map((e) => e.type),
@@ -198,4 +205,83 @@ test('grouping fixed steps for fast observation preserves events, poses and ever
     }
   }
   assert.deepEqual(replay(1), replay(3));
+});
+
+test('depot progress follows the chassis both ways and an early stop or overrun cannot count as arrival', async () => {
+  const { createDeliveryRoute } = await import('../tools/dynamic-cart.mjs');
+  const r = createDeliveryRoute('standard', 180);
+  const { xFinish, xEnd } = r.layout;
+  const g = {
+    chassis: { position: { x: 180, y: 414 }, velocity: { x: 0 }, angle: 0, angularVelocity: 0 },
+    holdingBrake: false,
+    grounded: [true, true],
+    wheels: [
+      { speed: 0, angularVelocity: 0 },
+      { speed: 0, angularVelocity: 0 },
+    ],
+  };
+  function sample(x, frames = 1) {
+    g.chassis.position.x = x;
+    r.observeX(x);
+    for (let i = 0; i < frames; i++) r.observeStop(g);
+  }
+  sample(xFinish - 0.001);
+  assert.ok(r.progress < 1);
+  sample(xFinish + 1);
+  assert.equal(r.progress, 1);
+  assert.equal(r.crossed, true);
+  assert.equal(r.parked, false);
+  sample(180 + r.layout.distance / 2);
+  assert.equal(r.progress, 0.5);
+  g.holdingBrake = true;
+  sample(xFinish - 4, 25);
+  assert.equal(r.outcome, 'short');
+  sample(xFinish + 2, 25);
+  assert.equal(r.outcome, 'arrived');
+  sample(xEnd + 1, 25);
+  sample(xFinish + 3, 25);
+  assert.equal(r.outcome, 'overrun');
+  r.interrupted = 'loss';
+  sample(xFinish + 3, 25);
+  assert.equal(r.outcome, 'interrupted');
+  assert.equal(r.layout.xFinish, xFinish);
+});
+
+test('crossing, parking and billing occur in order on a normal four-piece trip', async () => {
+  const { choose } = await import('../tools/cart-lab-replay.mjs');
+  const g = createCartLab(Matter, { mode: 'C', profile: 'gentle' });
+  try {
+    for (let i = 0; i < 4; i++) {
+      const m = choose(g, 'tower');
+      g.drop(m.shape.id, m.x, g.placement(m.shape, m.x, 500, m.angle).y, m.angle);
+      settle(g);
+    }
+    const bodies = Matter.Composite.allBodies(g.engine.world).length;
+    g.checkout();
+    let crossing, parking;
+    for (let i = 0; i < 4000 && g.phase !== 'finished'; i++) {
+      g.step();
+      if (g.route.crossed) crossing ??= i;
+      if (g.route.outcome === 'arrived') parking ??= i;
+      if (g.phase === 'finished') {
+        assert.ok(crossing < parking && parking < i);
+      }
+    }
+    assert.equal(g.phase, 'finished');
+    assert.equal(g.route.outcome, 'arrived');
+    assert.equal(g.score, 76);
+    assert.equal(Matter.Composite.allBodies(g.engine.world).length, bodies);
+  } finally {
+    g.destroy();
+  }
+});
+
+test('a loss-triggered stop remains interrupted after coasting past the fixed line', async () => {
+  const { trial } = await import('../tools/transport-study.mjs');
+  const r = trial({ vehicle: 'flatbed', seed: 0, profile: 'gentle', style: 'tower', limit: 12 });
+  assert.ok(r.finished && r.delivery.crossed);
+  assert.equal(r.delivery.interruption, 'loss');
+  assert.equal(r.delivery.outcome, 'interrupted');
+  assert.ok(r.score > 0);
+  assert.equal(r.score + r.deduct, r.before);
 });

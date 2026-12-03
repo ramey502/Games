@@ -29,6 +29,95 @@ function text(c, value, x, y, size, color = '#502f21', align = 'left', weight = 
   c.fillStyle = color;
   c.fillText(String(value), x, y);
 }
+function checker(c, x, y, size) {
+  const cols = 5,
+    rows = 3;
+  c.fillStyle = '#fff3d4';
+  c.fillRect(x, y, cols * size, rows * size);
+  c.fillStyle = '#d9452e';
+  for (let row = 0; row < rows; row++)
+    for (let col = row % 2; col < cols; col += 2)
+      c.fillRect(x + col * size, y + row * size, size, size);
+  c.strokeStyle = '#65351e';
+  c.lineWidth = Math.max(1, size * 0.32);
+  c.strokeRect(x, y, cols * size, rows * size);
+}
+function drawDepot(c, route, floor, zoom) {
+  const { xFinish, xEnd } = route.layout;
+  // Wheels, both posts and the parking marks share the world transform.
+  c.save();
+  c.fillStyle = '#a56831bb';
+  c.fillRect(xFinish - 1, floor + 2, xEnd - xFinish + 2, 6);
+  c.fillStyle = '#ffdfa489';
+  c.fillRect(xFinish, floor + 2, xEnd - xFinish, 5);
+  c.lineWidth = 2.4 / zoom;
+  c.strokeStyle = '#fff0ca';
+  c.beginPath();
+  for (const x of [xFinish, xEnd]) {
+    c.moveTo(x, floor - 2);
+    c.lineTo(x - 4, floor + 8);
+  }
+  c.stroke();
+  c.beginPath();
+  c.setLineDash([5 / zoom, 4 / zoom]);
+  c.moveTo(xFinish, floor + 5);
+  c.lineTo(xEnd, floor + 5);
+  c.stroke();
+  c.setLineDash([]);
+  c.translate(xFinish, floor - 234);
+  // The sign stands on the far side of the yard, aligned with the near line.
+  c.fillStyle = '#805d426b';
+  c.beginPath();
+  c.ellipse(0, 119, 13, 3, 0, 0, Math.PI * 2);
+  c.fill();
+  box(c, -3, 0, 6, 119, 3, '#a76b3c', '#553326');
+  box(c, -7, 113, 14, 6, 2, '#ce9b64', '#754d32');
+  c.fillStyle = '#f5c576';
+  for (const y of [65, 73, 105]) c.fillRect(-2, y, 4, 4);
+  // The pole top has a fixed world position; only the lettering has a
+  // minimum screen size at the wide zoom needed for tall loads.
+  const scale = Math.max(1, 0.79 / zoom);
+  c.scale(scale, scale);
+  checker(c, -54, 3, 10.4);
+  box(c, -65, 38, 68, 23, 6, '#fff1ca', '#804724');
+  c.strokeStyle = '#dca049';
+  c.lineWidth = 1;
+  c.strokeRect(-60, 42, 57, 15);
+  text(c, '收货点', -31, 50, 14, '#643d28', 'center');
+  c.beginPath();
+  c.arc(0, 0, 4, 0, Math.PI * 2);
+  c.fillStyle = '#f0b44d';
+  c.fill();
+  c.strokeStyle = '#653722';
+  c.stroke();
+  c.restore();
+}
+function routeStatus(g) {
+  const r = g.route;
+  if (r.outcome === 'interrupted')
+    return g.holdingBrake ? '运输中断 · 正在清点' : '运输中断 · 正在制动';
+  if (r.outcome === 'overrun') return '驶出停车区';
+  if (r.outcome === 'short') return r.crossed ? '已退回线前 · 正在清点' : '未达收货线 · 正在清点';
+  if (r.outcome === 'arrived') return g.cargoMoving ? '已到站 · 货物仍在晃动' : '已到站 · 正在清点';
+  if (r.crossed) return r.progress < 1 ? '已过线 · 车辆回退' : '已过收货线 · 正在停车';
+  if (r.progress >= 0.75) return '快到收货点了';
+  return g.driveStage || '起步';
+}
+function routeReceipt(g) {
+  if (!g.departed) return g.mode === 'C' ? '装载结束 · 未发车' : '收工收据';
+  switch (g.route?.outcome) {
+    case 'arrived':
+      return '到站收据';
+    case 'interrupted':
+      return g.route.interrupted === 'tip' ? '运输中断 · 车体倾覆' : '运输中断 · 掉落三件';
+    case 'overrun':
+      return '未正常到站 · 驶出停车区';
+    case 'short':
+      return '未到站 · 车停在线前';
+    default:
+      return g.route ? '未确认到站 · 清点完成' : '运输清点收据';
+  }
+}
 function outline(c, shape, x, y, angle, width) {
   c.save();
   c.translate(x, y);
@@ -374,6 +463,7 @@ export function createLabView(
       c.lineTo(x - 13, spec.floor + 9);
       c.stroke();
     }
+    if (g.route && g.departed) drawDepot(c, g.route, spec.floor, zoom);
     c.restore();
     c.save();
     worldTransform();
@@ -489,7 +579,7 @@ export function createLabView(
     c.fillStyle = '#392b24af';
     c.fillRect(0, 0, W, H);
     const chooseVehicle = !g.placed;
-    const height = chooseVehicle ? 279 : 233;
+    const height = chooseVehicle ? 317 : 271;
     const y = margin + (H - margin - safeBottom - height) / 2;
     box(c, 29, y, 302, height, 18, '#fff0ce', '#88482a');
     text(c, '已暂停', 180, y + 30, 22, '#67391f', 'center');
@@ -527,6 +617,18 @@ export function createLabView(
         settings = { ...options };
       });
     }
+    control(
+      'motion',
+      reduced ? '减少动态效果 · 开' : '减少动态效果 · 关',
+      48,
+      y + height - 99,
+      264,
+      32,
+      () => {
+        reduced = !reduced;
+      },
+      reduced,
+    );
     control('exit', '退出体验', 48, y + height - 59, 264, 34, leave);
   }
   function settingsPanel() {
@@ -612,7 +714,7 @@ export function createLabView(
     c.fillRect(0, 0, W, H);
     const ended = g.phase === 'finished',
       ready = g.phase === 'ready';
-    const foot = H - safeBottom - (ended ? 178 : 134),
+    const foot = H - safeBottom - (ended || (g.departed && g.route) ? 178 : 134),
       head = margin + 107;
     stage = { top: head, bottom: foot, base: foot - 12 };
     playfield();
@@ -672,16 +774,14 @@ export function createLabView(
     c.fillRect(0, foot, W, 3);
     if (ended) {
       const delivered = g.cargo.filter((p) => p.secured).length;
+      text(c, routeReceipt(g), 15, y + 13, 17);
       text(
         c,
-        g.mode === 'C' && !g.departed ? '装载结束 · 未发车' : g.departed ? '到站收据' : '收工收据',
-        15,
-        y + 13,
-        17,
-      );
-      text(
-        c,
-        (g.departed ? '送达 ' : '留车 ') + delivered + ' 件  ·  掉落 ' + g.lost + ' 件',
+        (g.route?.outcome === 'arrived' ? '送达 ' : '留车 ') +
+          delivered +
+          ' 件  ·  掉落 ' +
+          g.lost +
+          ' 件',
         345,
         y + 13,
         13,
@@ -689,12 +789,24 @@ export function createLabView(
         'right',
       );
       if (g.departed) {
-        text(c, '出发 ¥' + g.departureScore + '    货损 −¥' + g.tripDeduction, 16, y + 40, 15);
+        const counting = g.route?.countingLoss ?? 0;
+        text(
+          c,
+          '出发 ¥' +
+            g.departureScore +
+            '   途中 −¥' +
+            (g.tripDeduction - counting) +
+            '   清点 −¥' +
+            counting,
+          16,
+          y + 40,
+          15,
+        );
         const e = g.firstTripLoss;
         if (e) {
           const phase =
             e.stage === 'settling'
-              ? '到站清点'
+              ? '清点'
               : e.stage === 'braking'
                 ? '制动'
                 : e.motion === '起步'
@@ -719,51 +831,65 @@ export function createLabView(
           '#854322',
         );
       }
+      if (g.departed && g.route && g.route.outcome !== 'arrived')
+        text(
+          c,
+          '行程 ' + Math.floor(g.route.progress * 100) + '%',
+          345,
+          y + 88,
+          13,
+          '#80593d',
+          'right',
+        );
       plaque('retry', '同组货再来一次', 12, y + 105, 209, 50, () => reset());
       plaque('new', '换一组货', 228, y + 101, 119, 29, nextGroup);
       plaque('return', '返回选玩法', 228, y + 131, 119, 29, home);
     } else if (g.departed) {
-      const settling = g.runState === 'settling',
-        closing = g.phase === 'closing';
-      const status = settling
-        ? g.cargoMoving
-          ? '到站 · 货物仍在晃动'
-          : '到站清点'
-        : g.runState === 'braking'
-          ? g.finishReason === 'loss'
-            ? '提前制动'
-            : '正在减速'
-          : g.driveStage;
-      text(c, status, 16, y + 17, 19);
+      const closing = g.phase === 'closing';
+      const status = g.route ? routeStatus(g) : closing ? '运输清点' : g.driveStage;
+      text(c, status, 16, y + 16, 18);
       text(
         c,
-        '出发 ¥' + g.departureScore + '  ·  扣回 ¥' + g.tripDeduction,
+        '出发 ¥' + g.departureScore + '   扣回 ¥' + g.tripDeduction,
         346,
-        y + 18,
-        13,
+        y + 17,
+        12,
         '#80593d',
         'right',
       );
-      if (!closing) {
-        box(c, 16, y + 48, 328, 7, 3, '#ddbc8b');
-        box(
-          c,
-          16,
-          y + 48,
-          Math.max(7, 328 * Math.min(1, g.tripTime / g.tripDuration)),
-          7,
-          3,
-          '#a96534',
-        );
-      } else
-        text(
-          c,
-          g.arrivalLate ? '本局尚未结清，放弃后不记成绩。' : '清点结束后按送达货物结算。',
-          16,
-          y + 51,
-          13,
-          '#7d5737',
-        );
+      if (g.route) {
+        const r = g.route;
+        if (!closing || !g.holdingBrake) {
+          const percent = Math.floor(r.progress * 100);
+          text(
+            c,
+            (r.progress < 1
+              ? '收货点 →  还剩 ' + Math.ceil((1 - r.progress) * r.layout.distance) + ' 单位'
+              : '已过收货线') +
+              '   ' +
+              percent +
+              '%',
+            16,
+            y + 45,
+            13,
+          );
+          box(c, 16, y + 60, 328, 6, 3, '#ddbc8b');
+          if (r.progress > 0) box(c, 16, y + 60, 328 * r.progress, 6, 3, '#b87128');
+        } else {
+          text(
+            c,
+            g.arrivalLate
+              ? '本局尚未结清，放弃后不记成绩。'
+              : r.interrupted
+                ? '按留车货物核算；清点完成后出收据。'
+                : '货物落稳后，按实物出具收据。',
+            16,
+            y + 48,
+            13,
+            '#7d5737',
+          );
+        }
+      }
       if (g.arrivalLate) {
         plaque('observe', '继续观察', 10, y + 76, 132, 42, () => {
           fastReview = false;
@@ -870,15 +996,8 @@ export function createLabView(
         ),
       );
       box(c, 12, stage.top + 48, 336, 27, 12, '#553625e8');
-      text(
-        c,
-        '装好货，再运到站。最终运费按送达货物结算。',
-        180,
-        stage.top + 61,
-        13,
-        '#fff2cc',
-        'center',
-      );
+      checker(c, 24, stage.top + 56, 3.2);
+      text(c, '装好货，再运到站。按送达货物结算。', 180, stage.top + 61, 13, '#fff2cc', 'center');
     } else if (empty) {
       box(c, 67, stage.top + 8, 226, 25, 12, '#553625df');
       text(c, '选货拖入车板 · 松手放下', 180, stage.top + 20, 13, '#fff1c4', 'center');
@@ -996,13 +1115,23 @@ export function createLabView(
       let center = g.chassis ? 180 + g.chassis.position.x - g.origin.x : 180;
       if (g.vehicle.id === 'tricycle') center += 30;
       if (g.departed) {
-        const left = Math.min(center - 110, ...g.cargo.map((p) => p.body.bounds.min.x));
-        const right = Math.max(center + 110, ...g.cargo.map((p) => p.body.bounds.max.x));
+        if (g.route) target = Math.min(target, (stage.base - stage.top - 16) / 241);
+        const showDepot = g.route?.crossed && !g.route.overran;
+        const left = Math.min(
+          showDepot ? g.route.layout.xFinish - 70 : Infinity,
+          center - 110,
+          ...g.cargo.map((p) => p.body.bounds.min.x),
+        );
+        const right = Math.max(
+          showDepot ? g.route.layout.xEnd + 8 : -Infinity,
+          center + 110,
+          ...g.cargo.map((p) => p.body.bounds.max.x),
+        );
         target = Math.min(target, (W - 22) / (right - left));
         center = (right + left) / 2;
       }
       zoom += (target - zoom) * (1 - Math.exp(-dt * 6));
-      camera = center;
+      camera = g.departed ? camera + (center - camera) * (1 - Math.exp(-dt * 16)) : center;
     }
     draw();
   }

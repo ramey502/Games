@@ -75,6 +75,18 @@ export function trial(
       arrival: g.arrivalTime,
       late: g.arrivalLate,
       distance: g.travel,
+      ...(g.departed && g.route
+        ? {
+            delivery: {
+              outcome: g.route.outcome,
+              crossed: g.route.crossed,
+              progress: g.route.progress,
+              overran: g.route.overran,
+              interruption: g.route.interrupted,
+              countingLoss: g.route.countingLoss,
+            },
+          }
+        : {}),
       deduct: g.tripDeduction,
     };
   } finally {
