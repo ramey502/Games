@@ -3,11 +3,15 @@ import { createLoadingGame } from '../src/transport-orders.mjs';
 import { createTensionFeedback, bridgePlacement } from '../src/feedback.mjs';
 import { freight } from '../src/loading-freight.mjs';
 
-export const LAB_RULE = 'phy012.1';
+export const LAB_RULE = 'trn013.1';
 // Five historical seeds plus fifteen fresh paired validation seeds.
 export const LAB_SEEDS = [
   0, 13, 27, 43, 81, 2027, 2053, 2081, 2113, 2143, 2179, 2203, 2237, 2269, 2309, 2341, 2371, 2411,
   2447, 2477,
+];
+export const STUDY_SEEDS = [
+  0, 13, 27, 43, 81, 5003, 5011, 5021, 5039, 5051, 5077, 5099, 5107, 5119, 5147, 5167, 5189, 5209,
+  5227, 5237,
 ];
 export const RIGS = {
   trolley: { axles: [129, 231], floor: 462, radius: 20, mass: 6 },
@@ -27,9 +31,32 @@ const pairs = [
   ['basket', 'ballast'],
 ];
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
-export function tripSpeed(t) {
-  // px/s in the ground frame. Identical timetable for every manifest.
-  return 225 * Math.max(0, Math.min(t / 0.85, 1, (3.6 - t) / 0.95));
+export const TRIPS = {
+  original: {
+    label: '原压力工况',
+    start: 0.85,
+    cruise: 1.8,
+    brake: 0.95,
+    speed: 225,
+    traction: 580,
+  },
+  gentle: { label: '平缓运输', start: 1.6, cruise: 0.8, brake: 1.6, speed: 120, traction: 580 },
+  standard: {
+    label: '标准运输',
+    start: 1.25,
+    cruise: 1.15,
+    brake: 1.35,
+    speed: 170,
+    traction: 580,
+  },
+};
+export function tripSpeed(t, profile = 'original') {
+  if (profile === 'original') return 225 * Math.max(0, Math.min(t / 0.85, 1, (3.6 - t) / 0.95));
+  const p = TRIPS[profile],
+    end = p.start + p.cruise + p.brake;
+  const u = clamp(Math.min(t / p.start, (end - t) / p.brake), 0, 1);
+  // Smoothstep speed has zero acceleration at both joins.
+  return p.speed * u * u * (3 - 2 * u);
 }
 function enableSupply(game, version) {
   if (version !== 3) return;
@@ -62,22 +89,40 @@ function enableSupply(game, version) {
 }
 export function createCartLab(
   Matter,
-  { mode = 'A', vehicle = 'trolley', seed = 0, version = 2, model = 'B1' } = {},
+  {
+    mode = 'A',
+    vehicle = 'trolley',
+    seed = 0,
+    version = 2,
+    model = 'B1',
+    profile = 'original',
+  } = {},
 ) {
   if (
+    !Object.hasOwn(TRIPS, profile) ||
     !Object.hasOwn(RIGS, vehicle) ||
     !['A', 'B', 'C'].includes(mode) ||
     ![2, 3].includes(version) ||
     !['B0', 'B1'].includes(model)
   )
     throw Error('未知实验规则');
+  const trip = TRIPS[profile],
+    calibrated = mode === 'C' && profile !== 'original';
+  if (calibrated) model = 'B1';
   const g = createLoadingGame(Matter, seed, { vehicle, supplyVersion: 2 });
   enableSupply(g, version);
   Object.assign(g, {
     mode,
     model,
     supplyVersion: version,
-    rule: LAB_RULE,
+    rule: mode === 'C' && profile === 'original' ? 'phy012.1' : LAB_RULE,
+    profile,
+    trip,
+    tripDuration: profile === 'original' ? 3.6 : trip.start + trip.cruise + trip.brake,
+    arrivalTime: 0,
+    arrivalLate: false,
+    holdingBrake: false,
+    cargoMoving: false,
     tripTime: 0,
     departed: false,
     departureScore: 0,
@@ -170,6 +215,7 @@ export function createCartLab(
     if (mode !== 'C') return checkout();
     if (g.phase !== 'ready' || !g.placed) return false;
     if (!rigid) wheels.forEach((w, i) => Body.setInertia(w, rollingInertia[i]));
+    if (calibrated) parkedAt.fill(null);
     g.phase = 'transport';
     g.departed = true;
     g.departureScore = g.score;
@@ -203,10 +249,14 @@ export function createCartLab(
     Body.applyForce(w, w.position, force);
     Body.applyForce(chassis, socket, Vector.neg(force));
   }
+  const stationPairs = new Set();
   function contacts() {
     g.grounded.fill(false);
     for (const pair of g.engine.pairs.list) {
       if (!pair.isActive) continue;
+      // A support can alternate across the four solver substeps. Retain only
+      // contacts actually seen in this display step, never a stale support.
+      if (calibrated && g.departed && g.phase === 'closing') stationPairs.add(pair);
       const other = pair.bodyA === floor ? pair.bodyB : pair.bodyB === floor ? pair.bodyA : null;
       if (!other) continue;
       const i = wheels.indexOf(other);
@@ -219,10 +269,24 @@ export function createCartLab(
     }
   }
   const parkedAt = [null, null];
+  const observedPose = new Map();
   function advance() {
+    stationPairs.clear();
+    // Engage a friction-limited parking brake at the new contact patches only
+    // after service braking has removed forward speed. No body is frozen.
+    if (
+      calibrated &&
+      g.departed &&
+      g.phase === 'closing' &&
+      !g.holdingBrake &&
+      g.grounded.some(Boolean) &&
+      Math.abs(chassis.velocity.x) < 0.07 &&
+      wheels.every((w) => Math.abs(w.velocity.x) < 0.1)
+    )
+      g.holdingBrake = true;
     const mass = chassis.mass + (rigid ? 0 : 3.6) + g.cargo.reduce((m, p) => m + p.body.mass, 0);
     for (let sub = 0; sub < 4; sub++) {
-      const target = g.phase === 'transport' ? tripSpeed(g.tripTime) : 0;
+      const target = g.phase === 'transport' ? tripSpeed(g.tripTime, profile) : 0;
       for (let i = 0; i < 2; i++) {
         if (!rigid) suspension(i);
         if (!g.grounded[i]) {
@@ -230,7 +294,7 @@ export function createCartLab(
           continue;
         }
         const wheel = rigid ? chassis : wheels[i];
-        if (!g.departed) {
+        if (!g.departed || g.holdingBrake) {
           // Static friction in the patch of a braked wheel. A lifted tire
           // immediately releases its anchor; excess force slips at the limit.
           const x = wheels[i].position.x;
@@ -247,7 +311,7 @@ export function createCartLab(
           continue;
         }
         // Ground traction / parking brake applied at the axle, never to a parcel.
-        const accel = clamp((target - wheel.velocity.x * 60) * 9, -580, 580);
+        const accel = clamp((target - wheel.velocity.x * 60) * 9, -trip.traction, trip.traction);
         Body.applyForce(wheel, wheels[i].position, { x: (mass * 0.5 * accel) / 1e6, y: 0 });
       }
       Engine.update(g.engine, MS / 4);
@@ -270,10 +334,10 @@ export function createCartLab(
     if (g.departed) g.travel = chassis.position.x - g.tripStartedX;
   }
   let quietReference = null;
-  function quietWindow() {
+  function quietWindow(includeWheels = false) {
     // Solver velocities include contact corrections. Test actual poses over
     // the whole dwell window so sub-pixel resting jitter is not a deadlock.
-    const bodies = [chassis, ...g.cargo.map((p) => p.body)];
+    const bodies = [chassis, ...(includeWheels ? wheels : []), ...g.cargo.map((p) => p.body)];
     if (
       !quietReference ||
       quietReference.length !== bodies.length ||
@@ -281,8 +345,8 @@ export function createCartLab(
         const q = quietReference[i];
         return (
           b !== q.body ||
-          Math.hypot(b.position.x - q.x, b.position.y - q.y) > 1.4 ||
-          Math.abs(b.angle - q.angle) > 0.018
+          Math.hypot(b.position.x - q.x, b.position.y - q.y) > (includeWheels ? 0.9 : 1.4) ||
+          Math.abs(b.angle - q.angle) > (includeWheels ? 0.012 : 0.018)
         );
       })
     ) {
@@ -296,14 +360,17 @@ export function createCartLab(
     }
     return true;
   }
-  function supportedRest() {
+  function supportedRest(atStation = false) {
     // Multiple lightly rocking stacks can leave the pose window on alternate
     // frames. Accept low-speed contact equilibrium while simulation stays live.
-    if (g.phaseTime < 5 || !g.grounded.some(Boolean)) return false;
+    if ((!atStation && g.phaseTime < 5) || !g.grounded.some(Boolean)) return false;
+    if (atStation && wheels.some((w) => w.speed > 0.22 || Math.abs(w.angularVelocity) > 0.009))
+      return false;
     const bodies = [chassis, ...g.cargo.map((p) => p.body)];
-    if (bodies.some((b) => b.speed > 0.22 || Math.abs(b.angularVelocity) > 0.009)) return false;
+    if (!atStation && bodies.some((b) => b.speed > 0.22 || Math.abs(b.angularVelocity) > 0.009))
+      return false;
     const reached = new Set([chassis, ...wheels]);
-    const pairs = g.engine.pairs.list.filter((pair) => pair.isActive);
+    const pairs = atStation ? stationPairs : g.engine.pairs.list.filter((pair) => pair.isActive);
     for (let previous = -1; reached.size !== previous; ) {
       previous = reached.size;
       for (const { bodyA, bodyB } of pairs) {
@@ -319,8 +386,13 @@ export function createCartLab(
     g.phaseTime += 1 / 60;
     if (g.phase === 'transport') {
       g.tripTime += 1 / 60;
-      g.driveStage = g.tripTime < 0.85 ? '起步' : g.tripTime < 2.65 ? '巡航' : '减速';
-      if (g.tripTime >= 3.6) {
+      g.driveStage =
+        g.tripTime < trip.start
+          ? '起步'
+          : g.tripTime < trip.start + trip.cruise
+            ? '运输中'
+            : '减速';
+      if (g.tripTime >= g.tripDuration) {
         g.phase = 'closing';
         g.phaseTime = 0;
         g.calmTime = 0;
@@ -330,7 +402,38 @@ export function createCartLab(
     const wobble = feedback.sample(g);
     if (wobble) g.events.push(wobble);
     if (g.phase !== 'closing' && g.phase !== 'settling') return;
-    const calm = quietWindow() || supportedRest();
+    let calm;
+    if (g.departed && g.phase === 'closing') {
+      g.arrivalTime += 1 / 60;
+      g.arrivalLate ||= g.arrivalTime >= 10;
+    }
+    if (calibrated && g.departed && g.phase === 'closing') {
+      // Observe displacement after all four contact solves. Matter velocity
+      // contains corrections that can persist even on a stationary support.
+      const bodies = [chassis, ...wheels, ...g.cargo.map((p) => p.body)];
+      let slow = true,
+        movingParcel = false;
+      for (const body of bodies) {
+        const old = observedPose.get(body);
+        const moving =
+          !old ||
+          Math.hypot(body.position.x - old.x, body.position.y - old.y) > 0.3 ||
+          Math.abs(body.angle - old.angle) > 0.006;
+        if (moving) {
+          slow = false;
+          movingParcel ||= !!body.plugin.parcel;
+        }
+        observedPose.set(body, { x: body.position.x, y: body.position.y, angle: body.angle });
+      }
+      const quiet = quietWindow(true);
+      const supported = supportedRest(true);
+      g.cargoMoving =
+        g.cargo.length > 0 && (movingParcel || (!quiet && g.holdingBrake) || !supported);
+      calm = g.holdingBrake && slow && quiet && supported;
+    } else {
+      calm = quietWindow() || supportedRest();
+      if (g.departed && g.phase === 'closing') g.cargoMoving = !calm && g.cargo.length > 0;
+    }
     g.calmTime = calm ? g.calmTime + 1 / 60 : 0;
     if (g.phaseTime < 0.7 || g.calmTime < 0.55) return;
     const earned = g.cargo.filter((p) => !p.secured).reduce((n, p) => n + p.shape.value, 0);

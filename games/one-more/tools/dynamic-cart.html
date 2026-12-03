@@ -61,6 +61,7 @@
           }),
         );
         const app = createLabView(window.Matter, canvas, art, {
+          seed: new URLSearchParams(location.search).get('seed'),
           read: (key) => localStorage.getItem(key),
           exit: () => location.assign('/'),
           reduced: matchMedia('(prefers-reduced-motion:reduce)').matches,

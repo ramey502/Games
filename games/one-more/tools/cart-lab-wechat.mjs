@@ -7,6 +7,7 @@ async function start() {
   const host = createPlatform(wx),
     art = await loadNativeArt(host);
   const app = createLabView(Matter, host.screen, art, {
+    seed: wx.getLaunchOptionsSync?.().query?.seed ?? 0,
     read: (key) => wx.getStorageSync(key),
     exit: () => wx.exitMiniProgram(),
   });
@@ -38,7 +39,9 @@ async function start() {
       if (method === 'up') finger = null;
     });
   }
-  wx.onTouchCancel(() => {
+  wx.onTouchCancel((event) => {
+    const touches = Array.from(event?.changedTouches ?? []);
+    if (touches.length && !touches.some((t) => t.identifier === finger)) return;
     finger = null;
     app.cancel();
   });

@@ -5,10 +5,10 @@ import { createLoadBalance, loadMoment, rotatePoint, tiltPose } from '../src/loa
 import { localPolygons, parcelPose } from '../src/shapes.mjs';
 import { createCosmeticInventory } from '../src/cosmetic-inventory.mjs';
 import { VEHICLES } from '../src/routes.mjs';
-import { createCartLab, LAB_SEEDS, RIGS } from './dynamic-cart.mjs';
+import { createCartLab, STUDY_SEEDS, RIGS, TRIPS } from './dynamic-cart.mjs';
 
-const labels = { A: '正式装载', B: '动态装载', C: '短程试运' };
-const seedList = [...LAB_SEEDS, 1301, 1423];
+const labels = { A: '经典装载', B: '动态装载', C: '运输挑战' };
+const seedList = [...STUDY_SEEDS, 2371, 1301, 1423];
 const font = '-apple-system, "PingFang SC", sans-serif';
 function box(c, x, y, w, h, r, fill, edge) {
   c.beginPath();
@@ -42,6 +42,46 @@ function outline(c, shape, x, y, angle, width) {
     c.stroke();
   }
   c.restore();
+}
+// Center the lens on the nearest point between the predicted outline and a
+// real support edge, including an off-center corner of irregular freight.
+function contactFocus(shape, preview, angle, obstacles) {
+  const cs = Math.cos(angle),
+    sn = Math.sin(angle);
+  const outlines = localPolygons(shape).map((poly) =>
+    poly.map((p) => ({
+      x: preview.x + p.x * cs - p.y * sn,
+      y: preview.landingY + p.x * sn + p.y * cs,
+    })),
+  );
+  let best = { x: preview.x, y: preview.surface },
+    rank = Infinity;
+  function compare(vertices, edges) {
+    for (const p of vertices)
+      for (let i = 0; i < edges.length; i++) {
+        const a = edges[i],
+          b = edges[(i + 1) % edges.length],
+          dx = b.x - a.x,
+          dy = b.y - a.y;
+        const t = Math.max(
+          0,
+          Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)),
+        );
+        const x = a.x + t * dx,
+          y = a.y + t * dy,
+          dist = (x - p.x) ** 2 + (y - p.y) ** 2 + Math.abs(x - preview.x) * 1e-7;
+        if (dist < rank) {
+          rank = dist;
+          best = { x, y };
+        }
+      }
+  }
+  for (const outline of outlines)
+    for (const b of obstacles) {
+      compare(outline, b.vertices);
+      compare(b.vertices, outline);
+    }
+  return best;
 }
 function chassisArt(vehicle, appearance) {
   const spec = RIGS[vehicle.id],
@@ -100,7 +140,10 @@ export function createLabView(
   { exit, reduced = false, seed = 0, read = () => null } = {},
 ) {
   const c = canvas.getContext('2d');
-  let options = { mode: 'A', version: 2, vehicle: 'trolley', seed, model: 'B1' };
+  seed = Number(seed);
+  if (!Number.isSafeInteger(seed) || seed < 0 || seed > 0xffffffff) seed = 0;
+  let fastReview = false;
+  let options = { mode: 'A', version: 2, vehicle: 'trolley', seed, model: 'B1', profile: 'gentle' };
   const equipped = createCosmeticInventory({ read }).equipped;
   let appearance,
     night,
@@ -123,6 +166,9 @@ export function createLabView(
     stepDebt = 0,
     last = null,
     clock = 0;
+  let lostCount = 0,
+    lostValue = 0,
+    lastLoss = -Infinity;
   let notice = '',
     until = 0,
     pose = null,
@@ -133,6 +179,7 @@ export function createLabView(
   function reset(next = options) {
     g?.destroy();
     options = { ...next };
+    fastReview = false;
     g = createCartLab(Matter, options);
     appearance = equipped(g.vehicle.id);
     night = themeOverride ?? appearance.scene === 'scene-night';
@@ -144,6 +191,7 @@ export function createLabView(
     selected = gesture = press = settings = null;
     stepDebt = 0;
     notice = '';
+    lastLoss = -Infinity;
     draw();
   }
   function resize(w, h, pixelRatio = 1, top = 0, bottom = 0) {
@@ -199,12 +247,16 @@ export function createLabView(
   }
   function inspectEvents() {
     for (const e of g.drainEvents()) {
-      if (e.type === 'lost')
-        tell(
-          e.parcel.secured
-            ? '已装货物滑落 · 扣回 ¥' + e.parcel.shape.value
-            : '货物滑落 · 未赚 ¥' + e.parcel.shape.value,
-        );
+      if (e.type === 'lost') {
+        if (clock - lastLoss > 0.75) {
+          lostCount = 0;
+          lostValue = 0;
+        }
+        lastLoss = clock;
+        lostCount++;
+        if (e.parcel.secured) lostValue += e.parcel.shape.value;
+        tell('滑落 ' + lostCount + ' 件' + (lostValue ? ' · 扣回 ¥' + lostValue : ' · 未计费'));
+      }
       if (e.type === 'stable' && e.earned > 0)
         tell((e.closeCall ? '险险稳住' : e.bridge ? '搭桥落稳' : '落稳') + '  +¥' + e.earned);
       if (e.type === 'wobble' && clock >= until) tell('货物正在晃动');
@@ -242,10 +294,10 @@ export function createLabView(
     const bg = (night && art.night) || art.yard;
     if (bg) {
       const h = stage.bottom - stage.top,
-        k = Math.max(W / bg.width, h / bg.height);
+        k = Math.max((W + (g.mode === 'C' && !reduced ? 64 : 0)) / bg.width, h / bg.height);
       c.drawImage(
         bg,
-        (W - bg.width * k) / 2,
+        (W - bg.width * k) / 2 - (reduced ? 0 : 28 * Math.tanh(g.travel / 430)),
         stage.top + (h - bg.height * k) * 0.6,
         bg.width * k,
         bg.height * k,
@@ -263,8 +315,10 @@ export function createLabView(
     c.stroke();
     for (let x = Math.floor((camera - W / zoom) / 80) * 80; x < camera + W / zoom; x += 80) {
       c.beginPath();
+      c.lineWidth = 3 / zoom;
+      c.strokeStyle = night ? '#f4c68a' : '#bd914d';
       c.moveTo(x, spec.floor + 5);
-      c.lineTo(x - 5, spec.floor + 8);
+      c.lineTo(x - 13, spec.floor + 9);
       c.stroke();
     }
     c.restore();
@@ -322,7 +376,35 @@ export function createLabView(
       c.translate(sx + 55, sy + 32);
       c.scale(mag, mag);
       if (g.mode === 'A') c.rotate(pose.angle);
-      c.translate(-preview.x, -preview.surface);
+      const focus = contactFocus(selected.shape, preview, selected.angle, [
+        ...g.supports,
+        ...g.cargo.flatMap((p) => (p.body.parts.length > 1 ? p.body.parts.slice(1) : [p.body])),
+      ]);
+      c.translate(-focus.x, -focus.y);
+      if (g.mode === 'A') drawVehicle(c, g.vehicle, appearance);
+      else {
+        c.save();
+        c.translate(g.chassis.position.x, g.chassis.position.y);
+        c.rotate(g.chassis.angle);
+        c.translate(-g.origin.x, -g.origin.y);
+        c.drawImage(painted.sheet, 0, painted.top, 450, 165);
+        c.restore();
+      }
+      for (const parcel of g.cargo) {
+        const p = parcelPose(parcel);
+        drawParcel(c, parcel.shape, p.x, p.y, p.angle, 1, 1, false, appearance);
+      }
+      drawParcel(
+        c,
+        selected.shape,
+        preview.x,
+        preview.landingY,
+        selected.angle,
+        1,
+        0.63,
+        true,
+        appearance,
+      );
       c.strokeStyle = '#e9c291';
       c.lineWidth = 1 / mag;
       for (const b of [
@@ -338,12 +420,7 @@ export function createLabView(
       c.restore();
       text(c, '接触处放大', sx + 6, sy + 9, 9, '#fff4d0');
     }
-    let status =
-      g.phase === 'transport'
-        ? g.driveStage + ' · 已行 ' + Math.round(g.travel) + ' 单位'
-        : clock < until
-          ? notice
-          : '';
+    let status = clock < until ? notice : '';
     if (!status && g.phase === 'ready' && g.placed) {
       const angle = g.mode === 'A' ? pose.angle : g.chassis.angle;
       if (Math.abs(angle) > 0.019) status = angle > 0 ? '偏右' : '偏左';
@@ -398,14 +475,21 @@ export function createLabView(
       ],
       'version',
     );
-    row(
-      '动态支撑',
-      [
-        ['B1', '弹性车架'],
-        ['B0', '刚性制动车'],
-      ],
-      'model',
-    );
+    if (settings.mode === 'C') {
+      row(
+        '运输工况',
+        Object.entries(TRIPS).map(([key, p]) => [key, p.label]),
+        'profile',
+      );
+    } else
+      row(
+        '动态支撑',
+        [
+          ['B1', '弹性车架'],
+          ['B0', '刚性制动车'],
+        ],
+        'model',
+      );
     y += 27;
     text(c, '种子 ' + settings.seed, 26, y, 14);
     control('seed', '换一组', 111, y - 14, 71, 29, () => {
@@ -433,7 +517,7 @@ export function createLabView(
       foot = H - safeBottom - 133;
     stage = { top: head, bottom: foot, base: foot - 13 };
     contain(c, art.logo, { x: 12, y: margin + 3, width: 94, height: 37 });
-    text(c, '物理实验', 112, margin + 25, 12, '#996f46');
+    text(c, '装载试玩', 112, margin + 25, 12, '#996f46');
     control('settings', '设置', 233, margin + 8, 53, 32, () => {
       selected = null;
       settings = { ...options };
@@ -441,41 +525,35 @@ export function createLabView(
     control('exit', '退出', 292, margin + 8, 53, 32, exit);
     const empty = g.placed === 0 && !selected;
     if (empty) {
-      Object.entries(labels).forEach(([id, label], i) =>
+      ['A', 'C'].forEach((id, i) =>
         plaque(
           id,
-          id + ' ' + label,
-          12 + 113 * i,
+          labels[id],
+          12 + i * 169,
           margin + 43,
-          109,
+          163,
           36,
-          () => reset({ ...options, mode: id }),
-          options.mode === id,
+          () => reset({ ...options, mode: id, profile: id === 'C' ? 'gentle' : options.profile }),
+          g.mode === id,
         ),
       );
-    } else
-      text(
-        c,
-        options.mode +
-          '  ' +
-          labels[options.mode] +
-          '   ·   ' +
-          g.vehicle.name +
-          '   /   v' +
-          options.version,
-        16,
-        margin + 60,
-        15,
-      );
+    } else {
+      text(c, labels[g.mode] + '  ·  ' + g.vehicle.name, 14, margin + 60, 15);
+      if (g.mode === 'C') text(c, g.trip.label, 345, margin + 60, 13, '#88532f', 'right');
+    }
     playfield();
     const y = foot + 9,
       ended = g.phase === 'finished',
       ready = g.phase === 'ready';
-    text(c, ended ? '本车实收' : '暂计运费', 15, y + 5, 12, '#80593d');
+    text(c, ended ? '最终实收' : '暂计运费', 15, y + 5, 12, '#80593d');
     text(c, '¥' + g.score, 77, y + 4, 19, '#9c401e');
     text(
       c,
-      '已装 ' + g.cargo.filter((p) => p.secured).length + ' 件   ·   掉落 ' + g.lost + ' 件',
+      (ended && g.departed ? '送达 ' : '已装 ') +
+        g.cargo.filter((p) => p.secured).length +
+        ' 件   ·   掉落 ' +
+        g.lost +
+        ' 件',
       345,
       y + 4,
       13,
@@ -484,7 +562,13 @@ export function createLabView(
     );
     if (ended) {
       if (g.departed)
-        text(c, '出发 ¥' + g.departureScore + '    运输扣回 ¥' + g.tripDeduction, 16, y + 38, 16);
+        text(
+          c,
+          '出发货值 ¥' + g.departureScore + '    途中及清点扣回 ¥' + g.tripDeduction,
+          16,
+          y + 38,
+          16,
+        );
       else
         text(
           c,
@@ -497,6 +581,58 @@ export function createLabView(
           15,
         );
       plaque('retry', '同组货再来一次', 14, y + 77, 332, 38, () => reset(), true);
+    } else if (g.departed) {
+      const closing = g.phase === 'closing';
+      const stopping = closing && Math.abs(g.driveSpeed) > 6;
+      const status = closing
+        ? stopping
+          ? g.finishReason === 'loss'
+            ? '提前制动'
+            : '减速'
+          : g.cargoMoving
+            ? '到站 · 货物仍在晃动'
+            : '到站清点'
+        : g.driveStage;
+      const frac = Math.min(1, g.tripTime / g.tripDuration);
+      text(c, status, 15, y + 37, 17);
+      text(
+        c,
+        '出发 ¥' + g.departureScore + '   扣回 ¥' + g.tripDeduction,
+        345,
+        y + 37,
+        13,
+        '#80593d',
+        'right',
+      );
+      box(c, 15, y + 55, 330, 6, 3, '#e8cea2');
+      box(c, 15, y + 55, Math.max(6, 330 * frac), 6, 3, '#bd7342');
+      if (closing && g.profile !== 'original' && g.arrivalTime >= 1.5) {
+        control(
+          'observe',
+          fastReview ? '恢复原速' : '加速观察 ×3',
+          13,
+          y + 77,
+          g.arrivalLate ? 163 : 332,
+          37,
+          () => {
+            fastReview = !fastReview;
+          },
+          fastReview,
+        );
+        if (g.arrivalLate) control('restart', '同组重试', 184, y + 77, 161, 37, () => reset());
+      } else if (g.arrivalLate) control('restart', '同组重试', 13, y + 77, 332, 37, () => reset());
+      else
+        plaque(
+          'inTransit',
+          closing ? '清点完成后出收据' : '运输中…',
+          13,
+          y + 77,
+          332,
+          37,
+          () => {},
+          false,
+          false,
+        );
     } else {
       g.offers.forEach((shape, i) => {
         const x = 12 + i * 171,
@@ -555,7 +691,7 @@ export function createLabView(
             : !ready
               ? '落稳中…'
               : g.mode === 'C'
-                ? '出发试运'
+                ? '出发 · 暂计 ¥' + g.score
                 : '收工';
       plaque(
         'checkout',
@@ -572,20 +708,26 @@ export function createLabView(
         ready && g.placed > 0,
       );
     }
-    if (empty) {
-      const hint = g.mode === 'C' ? '试运实验 · 装好后短程运送' : '选货拖入车板 · 松手放下';
-      box(c, 32, stage.top + 8, 296, 26, 12, '#553625df');
-      text(c, hint, 180, stage.top + 21, 13, '#fff1c4', 'center');
-      if (g.mode === 'C')
-        text(
-          c,
-          '平路起步 0.85 秒 · 巡航 1.80 秒 · 减速 0.95 秒',
-          180,
-          stage.top + 48,
-          12,
-          '#4d3322',
-          'center',
-        );
+    if (empty && g.mode === 'C') {
+      ['gentle', 'standard'].forEach((key, i) =>
+        control(
+          key,
+          TRIPS[key].label,
+          40 + i * 143,
+          stage.top + 9,
+          137,
+          31,
+          () => reset({ ...options, profile: key }),
+          g.profile === key,
+        ),
+      );
+      box(c, 57, stage.top + 48, 246, 23, 11, '#553625dd');
+      text(c, '到站后按保留货物结算', 180, stage.top + 59, 12, '#fff2cc', 'center');
+    } else if (empty) {
+      box(c, 67, stage.top + 8, 226, 25, 12, '#553625df');
+      text(c, '选货拖入车板 · 松手放下', 180, stage.top + 20, 13, '#fff1c4', 'center');
+    } else if (g.mode === 'C' && g.phase === 'ready' && !selected && clock >= until) {
+      text(c, '到站后按保留货物结算', 180, stage.top + 46, 12, '#513824', 'center');
     }
     if (settings) {
       buttons = [];
@@ -668,7 +810,7 @@ export function createLabView(
     last = ms;
     clock += dt;
     if (!settings) {
-      stepDebt += dt;
+      stepDebt += dt * (fastReview && g.departed && g.phase === 'closing' ? 3 : 1);
       while (stepDebt >= 1 / 60) {
         g.step();
         stepDebt -= 1 / 60;
@@ -681,14 +823,21 @@ export function createLabView(
         pose = tiltPose(g.vehicle, visual.angle);
       }
       const spec = RIGS[g.vehicle.id];
-      const target = Math.min(
+      let target = Math.min(
         1.34,
         330 / (g.vehicle.deckWidth + (g.vehicle.id === 'tricycle' ? 120 : 24)),
         (stage.base - stage.top - 30) / (spec.floor - g.top + 100),
       );
+      let center = g.chassis ? 180 + g.chassis.position.x - g.origin.x : 180;
+      if (g.vehicle.id === 'tricycle') center += 30;
+      if (g.departed) {
+        const left = Math.min(center - 110, ...g.cargo.map((p) => p.body.bounds.min.x));
+        const right = Math.max(center + 110, ...g.cargo.map((p) => p.body.bounds.max.x));
+        target = Math.min(target, (W - 22) / (right - left));
+        center = (right + left) / 2;
+      }
       zoom += (target - zoom) * (1 - Math.exp(-dt * 6));
-      camera = g.chassis ? 180 + g.chassis.position.x - g.origin.x : 180;
-      if (g.vehicle.id === 'tricycle') camera += 30;
+      camera = center;
     }
     draw();
   }

@@ -69,3 +69,44 @@ test('transport freezes loading, drives the chassis and charges only for retaine
   );
   g.destroy();
 });
+
+test('transport profiles declare repeatable speeds and keep the original pressure case', async () => {
+  const { tripSpeed, TRIPS } = await import('../tools/dynamic-cart.mjs');
+  const { trial } = await import('../tools/transport-study.mjs');
+  for (const profile of ['gentle', 'standard']) {
+    const p = TRIPS[profile];
+    assert.equal(tripSpeed(0, profile), 0);
+    assert.equal(tripSpeed(p.start + 0.2, profile), p.speed);
+    assert.equal(tripSpeed(p.start + p.cruise + p.brake + 0.01, profile), 0);
+    assert.ok(tripSpeed(0.01, profile) < 0.1);
+  }
+  const replay = (profile) =>
+    trial({ vehicle: 'flatbed', seed: 2371, version: 2, style: 'tower', limit: 18, profile });
+  const old = replay('original'),
+    gentle = replay('gentle');
+  assert.equal(old.before, 374);
+  assert.equal(old.score, 44);
+  assert.ok(old.ride < 2.5);
+  assert.equal(old.loadSignature, gentle.loadSignature);
+  assert.equal(gentle.score + gentle.deduct, gentle.before);
+});
+
+test('an airborne parcel keeps the arrived truck counting and cannot be billed twice', () => {
+  const g = createCartLab(Matter, { mode: 'C', profile: 'gentle' });
+  addSquare(g, 180);
+  assert.ok(g.checkout());
+  while (g.phase === 'transport') g.step();
+  const p = g.cargo[0],
+    x = g.chassis.position.x + 190;
+  Matter.Body.setPosition(p.body, { x, y: -850 });
+  for (let i = 0; i < 36; i++) g.step();
+  assert.equal(g.phase, 'closing');
+  assert.equal(g.cargoMoving, true);
+  assert.equal(g.checkout(), false);
+  settle(g);
+  assert.equal(g.score, 0);
+  assert.equal(g.tripDeduction, 12);
+  g.step();
+  assert.equal(g.tripDeduction, 12);
+  g.destroy();
+});
