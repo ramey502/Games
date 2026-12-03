@@ -6,10 +6,11 @@ import { buildFlags } from '../../tools/p3-build-flags.mjs';
 import { NATIVE_ART } from '../assets.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const output = path.join(root, process.env.ONE_MORE_P4_PREVIEW === '1' ? 'build/p4-preview' : 'build/wechatgame');
+const lab = process.env.ONE_MORE_CART_LAB === '1';
+const output = path.join(root, lab ? 'build/cart-lab' : process.env.ONE_MORE_P4_PREVIEW === '1' ? 'build/p4-preview' : 'build/wechatgame');
 await mkdir(output, { recursive: true });
 await build({
-  entryPoints: [path.join(root, 'minigame/entry.mjs')],
+  entryPoints: [path.join(root, lab ? 'tools/cart-lab-wechat.mjs' : 'minigame/entry.mjs')],
   outfile: path.join(output, 'game.js'),
   bundle: true,
   format: 'cjs',

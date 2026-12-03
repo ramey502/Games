@@ -1,49 +1,114 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>经典推车 · 内部物理实验</title>
-<style>body{font:16px system-ui;color:#392b23;background:#fcf6e8;margin:1em auto;width:min(94vw,420px)}canvas{width:100%;background:#eef3ec;touch-action:none}button,select,label{font:inherit;margin:.3em 0}p{margin:.5em 0}</style>
-<h1>经典推车 · 内部物理实验</h1>
-<label><input type="checkbox" id="dynamic">动态车体</label>
-<select aria-label="货物" id="shape"><option value="square">方箱</option><option value="heavy">重箱</option><option value="long">长箱</option></select>
-<button id="reset">重置</button>
-<p>点击空处投放。切换车体会重新开始。</p>
-<canvas width="360" height="490" aria-label="车板、车轮和货物的碰撞轮廓"></canvas><p id="status" role="status"></p>
-<script src="../node_modules/matter-js/build/matter.min.js"></script>
-<script type="module">
-import { createCartLab } from './dynamic-cart.mjs';
-const canvas = document.querySelector('canvas'), ctx = canvas.getContext('2d');
-const mode = document.querySelector('#dynamic'), status = document.querySelector('#status');
-let lab, last, debt;
-function reset() {
-  lab?.destroy();
-  lab = createCartLab(window.Matter, mode.checked);
-  debt = 0;
-  last = performance.now();
-  status.textContent = mode.checked ? '动态车体' : '静态车板对照';
-}
-mode.onchange = document.querySelector('#reset').onclick = reset;
-canvas.onpointerdown = event => {
-  const r = canvas.getBoundingClientRect();
-  const ok = lab.drop(document.querySelector('#shape').value,
-    (event.clientX-r.left)*canvas.width/r.width, (event.clientY-r.top)*canvas.height/r.height);
-  if (!lab.tipped) status.textContent = ok ? '货物已投放' : '此处已被占用';
-};
-function paint(body, color) {
-  const parts = body.parts.length > 1 ? body.parts.slice(1) : [body];
-  for (const part of parts) {
-    ctx.beginPath();
-    part.vertices.forEach(({x,y}, i) => i ? ctx.lineTo(x,y) : ctx.moveTo(x,y));
-    ctx.closePath(); ctx.fillStyle = color; ctx.fill(); ctx.stroke();
-  }
-}
-function frame(now) {
-  debt += Math.min(100, now-last);
-  last = now;
-  while (debt >= 1000/60) { lab.step(); debt -= 1000/60; }
-  ctx.clearRect(0,0,canvas.width,canvas.height);
-  paint(lab.floor,'#957c63'); paint(lab.cart,'#2f7d8a');
-  for (const {body} of lab.cargo) paint(body,'#e9ad50');
-  if (lab.tipped) status.textContent = '车板已翻过垂直位置 · 重置可再试';
-  requestAnimationFrame(frame);
-}
-reset(); requestAnimationFrame(frame);
-</script></html>
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>超载危机 · 物理实验</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #413124;
+      }
+      main {
+        max-width: 490px;
+        height: 100%;
+        margin: auto;
+        background: #faecd3;
+        position: relative;
+      }
+      canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+        touch-action: none;
+      }
+      p {
+        position: absolute;
+        inset: 44% 0 auto;
+        text-align: center;
+        font: 600 16px system-ui;
+        color: #744425;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <canvas aria-label="超载危机实验装载区"></canvas>
+      <p role="status">正在准备车板和货物…</p>
+    </main>
+    <script src="../node_modules/matter-js/build/matter.min.js"></script>
+    <script type="module">
+      import { loadArt } from '../src/assets.mjs';
+      import { createLabView } from './cart-lab-view.mjs';
+      const canvas = document.querySelector('canvas'),
+        status = document.querySelector('[role=status]');
+      try {
+        const art = await loadArt();
+        // H5 stores the existing button sprites as CSS URLs, while the
+        // native loader already supplies CanvasImageSource objects.
+        await Promise.all(
+          ['plaque', 'primary'].map(async (name) => {
+            const url = document.documentElement.style.getPropertyValue('--art-' + name);
+            const sprite = new Image();
+            sprite.src = url.slice(5, -2);
+            await sprite.decode();
+            art[name] = sprite;
+          }),
+        );
+        const app = createLabView(window.Matter, canvas, art, {
+          read: (key) => localStorage.getItem(key),
+          exit: () => location.assign('/'),
+          reduced: matchMedia('(prefers-reduced-motion:reduce)').matches,
+        });
+        status.remove();
+        const resize = () =>
+          app.resize(canvas.clientWidth, canvas.clientHeight, devicePixelRatio || 1);
+        new ResizeObserver(resize).observe(canvas);
+        resize();
+        let finger = null;
+        function input(method, event) {
+          const rect = canvas.getBoundingClientRect();
+          app[method](event.clientX - rect.left, event.clientY - rect.top);
+        }
+        canvas.onpointerdown = (e) => {
+          if (finger !== null) return;
+          finger = e.pointerId;
+          canvas.setPointerCapture(finger);
+          input('down', e);
+        };
+        canvas.onpointermove = (e) => {
+          if (e.pointerId === finger) input('move', e);
+        };
+        canvas.onpointerup = (e) => {
+          if (e.pointerId === finger) {
+            finger = null;
+            input('up', e);
+          }
+        };
+        canvas.onpointercancel = canvas.onlostpointercapture = (e) => {
+          if (e.pointerId === finger) {
+            finger = null;
+            app.cancel();
+          }
+        };
+        document.addEventListener('visibilitychange', () => {
+          finger = null;
+          app.cancel();
+        });
+        function frame(t) {
+          if (!document.hidden) app.frame(t);
+          requestAnimationFrame(frame);
+        }
+        requestAnimationFrame(frame);
+      } catch (error) {
+        status.textContent = '实验加载失败，请刷新重试';
+        console.error(error);
+      }
+    </script>
+  </body>
+</html>
