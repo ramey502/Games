@@ -12,6 +12,12 @@ import { createCartLab, STUDY_SEEDS, RIGS, TRIPS } from './dynamic-cart.mjs';
 const labels = { A: '经典装载', B: '动态装载', C: '运输挑战' };
 const seedList = [...STUDY_SEEDS, 2371, 1301, 1423];
 const font = '-apple-system, "PingFang SC", sans-serif';
+const previewPrefix = 'one-more-transport-preview-v1/';
+const guide = [
+  ['先装货', '从下方选货，拖到车板上松手。点选后可旋转。', '装载货值是车上货物的标价，送达后才有收入。'],
+  ['决定何时出发', '你可以继续装，也可以现在出发。', '装得多未必收得多。平缓适合初试，标准更考验摆法。'],
+  ['认准收货点', '车辆自动开往方格旗，货物途中仍可能滑落。', '过线、停稳后才开始清点，按实际送达的货物结算。'],
+];
 function box(c, x, y, w, h, r, fill, edge) {
   c.beginPath();
   c.roundRect(x, y, w, h, r);
@@ -235,8 +241,7 @@ function chassisArt(vehicle, appearance) {
   return { sheet, tires, top };
 }
 
-// Previous attempts are session-only. Only arrived receipts can improve the
-// optional versioned best; storage errors leave the in-memory record usable.
+// The arrived key also reads 015 records, which only contain a best.
 export function createFareBook(storage) {
   const previous = new Map(),
     best = new Map(),
@@ -258,13 +263,16 @@ export function createFareBook(storage) {
       const arrived = game.route?.outcome === 'arrived';
       const key = group + '/' + (arrived ? 'arrived' : game.route ? 'retained' : 'classic');
       const receipt = { amount: game.score, previous: previous.get(key) ?? null };
-      if (storage && arrived) {
-        const name = 'one-more-transport-preview-v1/' + group;
+      if (storage && game.route) {
+        const name = previewPrefix + group + (arrived ? '' : '/retained');
         let record = best.get(group);
         try {
           const raw = storage.read(name);
           const saved = typeof raw === 'string' && raw ? JSON.parse(raw) : raw;
+          if (receipt.previous === null && Number.isSafeInteger(saved?.last) && saved.last >= 0)
+            receipt.previous = saved.last;
           if (
+            arrived &&
             saved &&
             ['amount', 'delivered', 'lost'].every(
               (k) => Number.isSafeInteger(saved[k]) && saved[k] >= 0,
@@ -273,18 +281,20 @@ export function createFareBook(storage) {
           )
             record = saved;
         } catch {}
-        if (!record || receipt.amount > record.amount) {
+        if (arrived && (!record || receipt.amount > record.amount)) {
           record = {
             amount: receipt.amount,
             delivered: game.cargo.filter((p) => p.secured).length,
             lost: game.lost,
           };
-          try {
-            storage.write(name, JSON.stringify(record));
-          } catch {}
         }
-        best.set(group, record);
-        receipt.best = record.amount;
+        if (arrived) {
+          best.set(group, record);
+          receipt.best = record.amount;
+        }
+        try {
+          storage.write(name, JSON.stringify({ ...(arrived ? record : {}), last: receipt.amount }));
+        } catch {}
       }
       previous.set(key, receipt.amount);
       receipts.set(game, receipt);
@@ -295,7 +305,22 @@ export function createFareBook(storage) {
 
 export function createTransportSession(storage) {
   const history = createFareBook(storage);
-  const hints = { shown: false };
+  const guideKey = previewPrefix + 'guide-v1';
+  let seen = false;
+  const hints = {
+    needed() {
+      try {
+        seen ||= storage.read(guideKey) === '1';
+      } catch {}
+      return !seen;
+    },
+    finish() {
+      seen = true;
+      try {
+        storage.write(guideKey, '1');
+      } catch {}
+    },
+  };
   return (Matter, canvas, art, career, exit, reduced = false) =>
     createLabView(Matter, canvas, art, {
       transport: true,
@@ -320,7 +345,7 @@ export function createLabView(
     transport = false,
     career = null,
     history = createFareBook(),
-    hints = { shown: false },
+    hints,
   } = {},
 ) {
   const c = canvas.getContext('2d');
@@ -332,7 +357,7 @@ export function createLabView(
   let picking = Boolean(career),
     previewVehicleId = career?.preferred?.vehicle ?? 'trolley',
     previewProfile = 'gentle',
-    showHint = false;
+    guideStep = null;
   let options = {
     mode: transport ? 'C' : 'A',
     version: 2,
@@ -380,6 +405,7 @@ export function createLabView(
     receipt = null;
     parkedAt = null;
     options = { ...next };
+    guideStep = !picking && hints?.needed() ? 0 : null;
     fastReview = false;
     last = null;
     g = createCartLab(Matter, options);
@@ -465,9 +491,29 @@ export function createLabView(
     notice = s;
     until = clock + 1.6;
   }
+  function finishGuide() {
+    guideStep = null;
+    hints?.finish();
+  }
+  function drawGuide() {
+    const [title, first, second] = guide[guideStep];
+    const y = margin + 104;
+    box(c, 10, y, 340, 78, 10, '#fff2d9', '#b78650');
+    text(c, (guideStep + 1) + '/3  ' + title, 20, y + 17, 15);
+    control('skipGuide', '跳过', 214, y + 3, 54, 29, finishGuide);
+    control('nextGuide', guideStep === 2 ? '知道了' : '下一步', 273, y + 3, 68, 29, () => {
+      if (guideStep === 2) finishGuide();
+      else guideStep++;
+    }, true);
+    text(c, first, 20, y + 44, 13);
+    text(c, second, 20, y + 64, 12, '#775237');
+  }
   function inspectEvents() {
     for (const e of g.drainEvents()) {
-      if (e.type === 'finished') receipt = history.close(g);
+      if (e.type === 'finished') {
+        receipt = history.close(g);
+        if (guideStep !== null && g.departed) finishGuide();
+      }
       if (e.type === 'lost') {
         if (clock - lastLoss > 0.75) {
           lostCount = 0;
@@ -476,10 +522,12 @@ export function createLabView(
         lastLoss = clock;
         lostCount++;
         if (e.parcel.secured) lostValue += e.parcel.shape.value;
-        tell('滑落 ' + lostCount + ' 件' + (lostValue ? ' · 扣回 ¥' + lostValue : ' · 未计费'));
+        const change = g.departed ? ' · 扣回 ¥' : ' · 货值减少 ¥';
+        tell('滑落 ' + lostCount + ' 件' + (lostValue ? change + lostValue : ' · 未计入货值'));
       }
       if (e.type === 'stable' && e.earned > 0)
-        tell((e.closeCall ? '险险稳住' : e.bridge ? '搭桥落稳' : '落稳') + '  +¥' + e.earned);
+        tell((e.closeCall ? '险险稳住' : e.bridge ? '搭桥落稳' : '落稳') + ' · 货值 +¥' + e.earned);
+      if (e.type === 'stable' && guideStep === 0 && e.earned > 0) guideStep = 1;
       if (e.type === 'wobble' && clock >= until) tell('货物正在晃动');
     }
   }
@@ -751,8 +799,6 @@ export function createLabView(
       () => {
         if (!canUseVehicle(career, v.id)) return;
         picking = false;
-        showHint = !hints.shown;
-        hints.shown = true;
         reset({ ...options, vehicle: v.id, profile: previewProfile, mode: 'C' });
       },
       true,
@@ -914,27 +960,22 @@ export function createLabView(
     const ended = g.phase === 'finished',
       ready = g.phase === 'ready';
     const foot = H - safeBottom - (ended || (g.departed && g.route) ? 178 : 134),
-      head = margin + 107;
+      head = margin + (guideStep !== null ? 185 : 107);
     stage = { top: head, bottom: foot, base: foot - 12 };
     playfield();
     contain(c, art.logo, { x: 8, y: margin + 3, width: 157, height: 57 });
     const fare = { x: 205, y: margin + 8, width: 141, height: 47, right: 346 };
     sliced(c, art.plaque, fare, 70);
     contain(c, art.coin, { x: 188, y: margin + 6, width: 49, height: 49 });
-    text(
-      c,
-      ended
-        ? g.mode === 'C' && g.route?.outcome !== 'arrived'
-          ? '保留货值'
-          : '最终实收'
-        : '暂计运费',
-      333,
-      margin + 20,
-      10,
-      '#855132',
-      'right',
-    );
-    text(c, '¥' + g.score, 334, margin + 38, 22, '#71341f', 'right');
+    let fareLabel = ended ? '最终实收' : '暂计运费';
+    if (g.mode === 'C') {
+      if (!g.departed) fareLabel = '装载货值';
+      else if (!ended) fareLabel = '出发货值';
+      else if (g.route?.outcome !== 'arrived') fareLabel = '保留货值';
+    }
+    text(c, fareLabel, 333, margin + 20, 10, '#855132', 'right');
+    const displayedValue = g.departed && !ended ? g.departureScore : g.score;
+    text(c, '¥' + displayedValue, 334, margin + 38, 22, '#71341f', 'right');
     const empty = g.placed === 0 && !selected;
     if (empty && !career) {
       ['A', 'C'].forEach((id, i) =>
@@ -967,6 +1008,7 @@ export function createLabView(
         selected = null;
         settings = { ...options };
       });
+    if (guideStep !== null) drawGuide();
     const y = foot + 7;
     const gradient = c.createLinearGradient(0, foot, 0, H);
     gradient.addColorStop(0, '#fff6d9');
@@ -986,7 +1028,7 @@ export function createLabView(
           g.route?.interrupted === 'tip'
             ? '车体倾覆，可以试试把重货放低。'
             : g.route?.interrupted === 'loss'
-              ? '累计三掉触发制动，可以试试加宽支撑。'
+              ? '掉货触发制动。下次试试加宽底层。'
               : '下次可以试试降低货堆，或加宽支撑。',
           180,
           stage.top + 21,
@@ -995,7 +1037,7 @@ export function createLabView(
           'center',
         );
       }
-      const headline = routeReceipt(g);
+      const headline = retained && g.departed ? '运输中断' : routeReceipt(g);
       if (g.route && g.departed) {
         const color = retained ? '#874c37' : g.tripDeduction ? '#916219' : '#426846';
         box(c, 11, y, headline.length * 15 + 16, 26, 7, color);
@@ -1005,7 +1047,7 @@ export function createLabView(
         c,
         (g.route?.outcome === 'arrived' ? '送达 ' : '留车 ') +
           delivered +
-          (retained ? ' 件 · 未完成配送 · 掉落 ' : ' 件  ·  掉落 ') +
+          ' 件  ·  掉落 ' +
           g.lost +
           ' 件',
         345,
@@ -1016,18 +1058,14 @@ export function createLabView(
       );
       if (g.departed) {
         const counting = g.route?.countingLoss ?? 0;
-        text(
-          c,
-          '出发 ¥' +
-            g.departureScore +
-            '   途中 −¥' +
-            (g.tripDeduction - counting) +
-            '   清点 −¥' +
-            counting,
-          16,
-          y + 40,
-          15,
-        );
+        text(c, '出发货值 ¥' + g.departureScore, 16, y + 39, 13);
+        text(c, '途中扣回 ¥' + (g.tripDeduction - counting), 133, y + 39, 13);
+        text(c, '清点扣回 ¥' + counting, 250, y + 39, 13);
+        if (retained) {
+          const reason = routeReceipt(g);
+          const prefix = reason === '运输中断' ? '' : reason + ' · ';
+          text(c, prefix + '未完成配送，留车货值不计收入', 16, y + 58, 13, '#80452e');
+        }
         const e = g.firstTripLoss;
         if (e) {
           const phase =
@@ -1040,35 +1078,31 @@ export function createLabView(
                   : '运输';
           const shift =
             Math.abs(e.shift) >= 6 ? '相对车板向' + (e.shift < 0 ? '左' : '右') + '移，' : '';
-          text(c, phase + '时，' + e.name + shift + '最先落地。', 16, y + 65, 13);
+          text(c, phase + '时，' + e.name + shift + '最先落地。', 16, y + (retained ? 76 : 62), 12);
         }
       } else text(c, '尝试 ' + g.placed + ' 件', 16, y + 40, 14);
       if (receipt?.previous != null) {
         const diff = receipt.amount - receipt.previous;
         text(
           c,
-          '本次' +
-            (retained ? '保留货值' : '实收') +
-            ' ¥' +
-            receipt.amount +
-            ' · ' +
+          (retained ? '保留货值' : '') +
             (diff === 0
-              ? '与上次持平'
-              : '比上次' + (diff > 0 ? (retained ? '多' : '多赚') : '少') + ' ¥' + Math.abs(diff)),
+              ? (retained ? '' : '实收') + '与上次持平'
+              : '比上次' + (diff > 0 ? '多' : '少') + (retained ? '' : '赚') + ' ¥' + Math.abs(diff)),
           16,
-          y + 88,
-          14,
+          y + 94,
+          13,
           '#854322',
         );
       }
       if (receipt?.best != null)
-        text(c, '本组最佳 ¥' + receipt.best, 345, y + 88, 12, '#80593d', 'right');
+        text(c, '本组最佳 ¥' + receipt.best, 345, y + 94, 12, '#80593d', 'right');
       if (g.departed && g.route && g.route.outcome !== 'arrived')
         text(
           c,
           '行程 ' + Math.floor(g.route.progress * 100) + '%',
           345,
-          y + 88,
+          y + 94,
           13,
           '#80593d',
           'right',
@@ -1086,7 +1120,7 @@ export function createLabView(
       text(c, status, 16, y + 16, 18);
       text(
         c,
-        '出发 ¥' + g.departureScore + '   扣回 ¥' + g.tripDeduction,
+        '累计扣回 ¥' + g.tripDeduction,
         346,
         y + 17,
         12,
@@ -1111,8 +1145,8 @@ export function createLabView(
             c,
             g.arrivalLate
               ? '本局尚未结清，放弃后不记成绩。'
-              : r.interrupted
-                ? '按留车货物核算；清点完成后出收据。'
+              : r.outcome !== 'arrived'
+                ? '未完成配送。清点后显示留车货值。'
                 : '货物落稳后，按实物出具收据。',
             16,
             y + 48,
@@ -1196,7 +1230,7 @@ export function createLabView(
             : !ready
               ? '落稳中…'
               : g.mode === 'C'
-                ? '出发 · 暂计 ¥' + g.score
+                ? '出发试运'
                 : '收工';
       plaque(
         'checkout',
@@ -1207,26 +1241,19 @@ export function createLabView(
         38,
         () => {
           selected = null;
-          g.checkout();
+          if (g.checkout() && guideStep !== null) guideStep = 2;
         },
         true,
         ready && g.placed > 0,
       );
     }
     if (empty && career) {
-      control('choose', '重选车辆与工况', 110, stage.top + 8, 140, 29, chooseRun);
-      if (showHint) {
-        box(c, 12, stage.top + 45, 336, 28, 12, '#553625eb');
-        text(
-          c,
-          '装好货，选择出发；到站后按保留货物清点。',
-          180,
-          stage.top + 59,
-          13,
-          '#fff3cd',
-          'center',
-        );
-      }
+      if (guideStep === null) {
+        control('choose', '重选车辆与工况', 53, stage.top + 8, 140, 31, chooseRun);
+        control('reviewGuide', '查看玩法', 203, stage.top + 8, 103, 31, () => {
+          guideStep = 0;
+        });
+      } else control('choose', '重选车辆与工况', 110, stage.top + 8, 140, 31, chooseRun);
     } else if (empty && g.mode === 'C') {
       ['gentle', 'standard'].forEach((key, i) =>
         control(
@@ -1246,8 +1273,8 @@ export function createLabView(
     } else if (empty) {
       box(c, 67, stage.top + 8, 226, 25, 12, '#553625df');
       text(c, '选货拖入车板 · 松手放下', 180, stage.top + 20, 13, '#fff1c4', 'center');
-    } else if (g.mode === 'C' && g.phase === 'ready' && !selected && clock >= until) {
-      text(c, '到站后按保留货物结算', 180, stage.top + 46, 12, '#513824', 'center');
+    } else if (g.mode === 'C' && g.phase === 'ready' && !selected && clock >= until && guideStep === null) {
+      text(c, '继续装货，或现在出发', 180, stage.top + 46, 12, '#513824', 'center');
     }
     if (settings) {
       buttons = [];
@@ -1257,7 +1284,6 @@ export function createLabView(
   }
   function select(shape) {
     if (g.phase !== 'ready') return;
-    showHint = false;
     selected = {
       shape,
       x: camera,

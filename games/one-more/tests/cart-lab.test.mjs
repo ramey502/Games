@@ -295,7 +295,7 @@ test('a loss-triggered stop remains interrupted after coasting past the fixed li
   assert.equal(r.score + r.deduct, r.before);
 });
 
-test('transport preview compares like outcomes and persists only an arrived same-group best', async () => {
+test('transport preview persists separate last amounts and only an arrived same-group best', async () => {
   const { createFareBook } = await import('../tools/cart-lab-view.mjs');
   const saved = new Map();
   const storage = { read: (key) => saved.get(key), write: (key, value) => saved.set(key, value) };
@@ -316,17 +316,21 @@ test('transport preview compares like outcomes and persists only an arrived same
   });
   const session = createFareBook(storage);
   assert.equal(session.close(game('interrupted', 106)).previous, null);
-  assert.equal(saved.size, 0);
+  assert.deepEqual(JSON.parse([...saved.values()][0]), { last: 106 });
   assert.deepEqual(session.close(game('arrived', 76)), { amount: 76, previous: null, best: 76 });
   assert.deepEqual(session.close(game('short', 54)), { amount: 54, previous: 106 });
   assert.deepEqual(session.close(game('arrived', 16)), { amount: 16, previous: 76, best: 76 });
   assert.deepEqual(createFareBook(storage).close(game('arrived', 20)), {
     amount: 20,
-    previous: null,
+    previous: 16,
     best: 76,
   });
-  assert.equal(saved.size, 1);
+  assert.deepEqual(createFareBook(storage).close(game('overrun', 0)), { amount: 0, previous: 54 });
+  assert.equal(saved.size, 2);
   assert.ok([...saved.keys()][0].startsWith('one-more-transport-preview-v1/'));
+  const bestKey = [...saved.keys()].find((key) => !key.endsWith('/retained'));
+  saved.set(bestKey, JSON.stringify({ amount: 99, delivered: 5, lost: 0 }));
+  assert.deepEqual(createFareBook(storage).close(game('arrived', 0)), { amount: 0, previous: null, best: 99 });
   assert.equal(session.close(game('arrived', 40, 'another')).previous, null);
   assert.equal(session.close({ ...game('arrived', 80), runState: 'abandoned' }), null);
   const offline = createFareBook({
