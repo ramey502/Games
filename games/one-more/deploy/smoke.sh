@@ -4,7 +4,7 @@ set -euo pipefail
 base=${1:?Expected the site URL}
 revision=${2:?Expected the Git commit SHA}
 
-curl -fsS --retry 10 --retry-connrefused --retry-delay 1 "$base/healthz" >/dev/null
+curl -fsS --retry 10 --retry-all-errors --retry-delay 1 --max-time 3 "$base/healthz" >/dev/null
 [[ $(curl -fsS "$base/revision.txt") == "$revision" ]]
 curl -fsS "$base/" | grep -F '超载危机' >/dev/null
 curl -fsSI "$base/src/game.mjs" | grep -Ei '^content-type: text/javascript' >/dev/null
