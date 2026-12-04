@@ -1,0 +1,9 @@
+**/.DS_Store
+**/.git
+**/.env*
+node_modules
+build
+artifacts
+assets/source
+assets/marketing
+project.private.config.json
