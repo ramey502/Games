@@ -22,6 +22,9 @@ jobs:
       - run: npm ci
       - run: npm run format:check
       - run: npm test
+        env:
+          # Let tsx load the TypeScript modules in the Cocos project.
+          NODE_OPTIONS: --no-experimental-strip-types
       - run: npm ci --prefix games/one-more
       - run: npm test --prefix games/one-more
       # Real Creator builds and type checks run on a workstation with Creator 3.8.8 installed.
