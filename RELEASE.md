@@ -14,10 +14,10 @@
 
 按 [README 的微信构建说明](README.md#微信小游戏)生成构建包。在开发者工具中编译并预览，用有预览权限的微信账号扫码。
 
-也可使用 macOS 微信开发者工具的命令行预览。先登录工具、启用「设置 → 安全设置 → 服务端口」，再从 `games/one-more` 执行以下命令。
+也可使用 macOS 微信开发者工具的命令行预览。先登录工具、启用「设置 → 安全设置 → 服务端口」，再从仓库根目录执行以下命令。
 
 ```sh
-/Applications/wechatwebdevtools.app/Contents/MacOS/cli preview --project "$PWD/build/wechatgame" --qr-format image --qr-output /tmp/one-more-preview.png
+/Applications/wechatwebdevtools.app/Contents/MacOS/cli preview --project "$PWD/build/wechatgame" --qr-format image --qr-output /tmp/overload-crisis-preview.png
 ```
 
 验收覆盖首次引导、候选区触摸、空白轻点旋转、高货堆取景、切换前后台、掉落扣费和收据、车辆解锁及成绩星、退出重进后读取进度，以及好友打开分享卡片。浏览器模拟记录供开发复核，微信真机和好友实际接收仍待验收。

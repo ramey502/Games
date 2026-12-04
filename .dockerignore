@@ -1,9 +1,11 @@
 **/.DS_Store
 **/.git
 **/.env*
+.tools
 node_modules
 build
 artifacts
+design
 assets/source
 assets/marketing
 project.private.config.json

@@ -86,7 +86,7 @@ Both bases must look like parts of the same tactile toy warehouse game UI kit. B
 
 `transparent_background: true`
 
-原始输出：`/Users/gaoshuai/.codex/generated_images/01a1ba6b-52d6-7812-87fb-aec16c111362/exec-837e8421-a9ea-48fc-b108-c0855dfd7679.png`。项目副本：`/Users/gaoshuai/AIProject/Games/games/one-more/assets/buttons-v2.webp`。工具实际输出为 1254×1254；切图依据实际透明边界，保留原始 PNG。
+原始输出：`/Users/gaoshuai/.codex/generated_images/01a1ba6b-52d6-7812-87fb-aec16c111362/exec-837e8421-a9ea-48fc-b108-c0855dfd7679.png`。项目副本：[buttons-v2.webp](buttons-v2.webp)。工具实际输出为 1254×1254；切图依据实际透明边界，保留原始 PNG。
 
 ## 恢复原版金色按钮提示词
 
@@ -101,7 +101,7 @@ The full face must be empty: NO arrow, NO star, NO text, NO icon. We overlay the
 
 `transparent_background: true`
 
-原始输出：`/Users/gaoshuai/.codex/generated_images/01a1ba6b-52d6-7812-87fb-aec16c111362/exec-b3f14865-791b-4cf0-ad65-4ecf0411b9fb.png`。项目副本：`/Users/gaoshuai/AIProject/Games/games/one-more/assets/rotate-base-v3.webp`。尺寸 1254×1254，透明区域内的按钮裁切坐标 [117, 108, 1007, 1055]；以 contain 等比显示在 48×48 的按钮中，避免拉伸。保留原始 PNG。
+原始输出：`/Users/gaoshuai/.codex/generated_images/01a1ba6b-52d6-7812-87fb-aec16c111362/exec-b3f14865-791b-4cf0-ad65-4ecf0411b9fb.png`。项目副本：[rotate-base-v3.webp](rotate-base-v3.webp)。尺寸 1254×1254，透明区域内的按钮裁切坐标 [117, 108, 1007, 1055]；以 contain 等比显示在 48×48 的按钮中，避免拉伸。保留原始 PNG。
 
 历史试验（已撤回）：2026-11-15 曾新增小方箱、L 形箱、T 形箱和拱桥箱。小方箱沿用标准箱图集；三种复合箱按 `src/shapes.mjs` 的轮廓在 Canvas 中缓存绘制，复用原纸面取样、面单与胶带配色。各凹口同时作为真实复合碰撞空位。金色旋转按钮仍使用原素材，48×48，贴近待放箱的实际右上角并避让边界和提示区。
 

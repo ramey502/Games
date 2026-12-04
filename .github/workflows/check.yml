@@ -1,4 +1,4 @@
-name: Games CI and H5 images
+name: Overload Crisis CI and H5 images
 on: [push, pull_request]
 
 permissions:
@@ -16,17 +16,10 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            games/one-more/package-lock.json
       - run: npm ci
-      - run: npm run format:check
       - run: npm test
-      - run: npm ci --prefix games/one-more
-      - run: npm test --prefix games/one-more
-      # Real Creator builds and type checks run on a workstation with Creator 3.8.8 installed.
 
-  one-more-image:
+  h5-image:
     needs: test
     if: >-
       (github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/master')) ||
@@ -63,23 +56,23 @@ jobs:
       - name: 构建 Linux AMD64 镜像
         run: >-
           docker build --platform linux/amd64 --build-arg "REVISION=$GITHUB_SHA"
-          --tag "games-one-more:$GITHUB_SHA" games/one-more
+          --tag "overload-crisis:$GITHUB_SHA" .
       - name: 容器冒烟测试
         run: |
-          docker run -d --name games-one-more-smoke --read-only --tmpfs /tmp --cap-drop ALL \
-            --security-opt no-new-privileges -p 127.0.0.1:18081:8080 "games-one-more:$GITHUB_SHA"
-          trap 'docker logs games-one-more-smoke; docker rm -f games-one-more-smoke' EXIT
-          bash games/one-more/deploy/smoke.sh http://127.0.0.1:18081 "$GITHUB_SHA"
+          docker run -d --name overload-crisis-smoke --read-only --tmpfs /tmp --cap-drop ALL \
+            --security-opt no-new-privileges -p 127.0.0.1:18081:8080 "overload-crisis:$GITHUB_SHA"
+          trap 'docker logs overload-crisis-smoke; docker rm -f overload-crisis-smoke' EXIT
+          bash deploy/smoke.sh http://127.0.0.1:18081 "$GITHUB_SHA"
       - name: 导出已验证的镜像
         if: github.event_name == 'push'
         run: |
           set -o pipefail
           mkdir image-output
-          docker save "games-one-more:$GITHUB_SHA" | gzip -1 > image-output/image.tar.gz
+          docker save "overload-crisis:$GITHUB_SHA" | gzip -1 > image-output/image.tar.gz
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         if: github.event_name == 'push'
         with:
-          name: one-more-${{ github.ref_name }}-linux-amd64
+          name: overload-crisis-${{ github.ref_name }}-linux-amd64
           path: image-output/image.tar.gz
           if-no-files-found: error
           retention-days: 30
