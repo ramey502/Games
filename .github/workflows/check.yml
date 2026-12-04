@@ -1,15 +1,86 @@
-name: Rules and physics
+name: Games CI and H5 images
 on: [push, pull_request]
+
+permissions:
+  contents: read
+  pull-requests: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            games/one-more/package-lock.json
       - run: npm ci
       - run: npm run format:check
       - run: npm test
+      - run: npm ci --prefix games/one-more
+      - run: npm test --prefix games/one-more
       # Real Creator builds and type checks run on a workstation with Creator 3.8.8 installed.
+
+  one-more-image:
+    needs: test
+    if: >-
+      (github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/master')) ||
+      (github.event_name == 'pull_request' && (github.base_ref == 'develop' || github.base_ref == 'master'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 核对生产合并来源
+        if: github.event_name == 'pull_request' && github.base_ref == 'master'
+        run: |
+          jq -e --arg repo "$GITHUB_REPOSITORY" '
+            .pull_request.head.ref == "develop" and .pull_request.head.repo.full_name == $repo
+          ' "$GITHUB_EVENT_PATH" >/dev/null || {
+            echo '发布到 master 的拉取请求须来自本仓库的 develop。'
+            exit 1
+          }
+      - name: 核对生产提交来自已合并的拉取请求
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls?per_page=100" |
+            jq -se --arg repo "$GITHUB_REPOSITORY" --arg sha "$GITHUB_SHA" '
+              flatten | any(.[]; .base.ref == "master" and .head.ref == "develop" and
+                .head.repo.full_name == $repo and .merged_at != null and .merge_commit_sha == $sha)
+            ' >/dev/null || {
+              echo '生产镜像须由已合并的 develop → master 拉取请求触发。'
+              exit 1
+            }
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: 构建 Linux AMD64 镜像
+        run: >-
+          docker build --platform linux/amd64 --build-arg "REVISION=$GITHUB_SHA"
+          --tag "games-one-more:$GITHUB_SHA" games/one-more
+      - name: 容器冒烟测试
+        run: |
+          docker run -d --name games-one-more-smoke --read-only --tmpfs /tmp --cap-drop ALL \
+            --security-opt no-new-privileges -p 127.0.0.1:18081:8080 "games-one-more:$GITHUB_SHA"
+          trap 'docker logs games-one-more-smoke; docker rm -f games-one-more-smoke' EXIT
+          bash games/one-more/deploy/smoke.sh http://127.0.0.1:18081 "$GITHUB_SHA"
+      - name: 导出已验证的镜像
+        if: github.event_name == 'push'
+        run: |
+          set -o pipefail
+          mkdir image-output
+          docker save "games-one-more:$GITHUB_SHA" | gzip -1 > image-output/image.tar.gz
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        if: github.event_name == 'push'
+        with:
+          name: one-more-${{ github.ref_name }}-linux-amd64
+          path: image-output/image.tar.gz
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
